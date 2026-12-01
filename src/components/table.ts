@@ -765,6 +765,11 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 
 	/** Handle column resizer mouse down event. */
 	protected onResizerMouseDown(e: MouseEvent, index: number) {
+		if (e.button !== 0) {
+			return
+		}
+
+		e.preventDefault()
 		this.columnResizer!.onStartResize(e, index)
 		this.resizingColumnIndex = index
 	}

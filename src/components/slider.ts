@@ -30,6 +30,8 @@ export class Slider<E = {}> extends Component<E & SliderEvents> {
 			width: 15em;
 			height: 2em;
 			cursor: pointer;
+			user-select: none;
+			touch-action: none;
 
 			&:focus .slider-ball{
 				box-shadow: 0 0 var(--focus-shadow-blur-radius) var(--primary-color);
@@ -237,36 +239,44 @@ export class Slider<E = {}> extends Component<E & SliderEvents> {
 	}
 
 	protected onPointerDown(this: Slider, e: PointerEvent) {
-		let rect = this.grooveEl.getBoundingClientRect()
+		if (e.button !== 0 || !e.isPrimary || this.dragging) {
+			return
+		}
 
+		// Claim the gesture before the browser can drag a text selection across the thumb.
+		e.preventDefault()
+		this.el.focus({preventScroll: true})
+
+		let rect = this.grooveEl.getBoundingClientRect()
+		let pointerId = e.pointerId
 		this.dragging = true
 
-
-		// If clicked the slider ball, not move.
-		// only move when clicked the groove.
+		// Clicking the track jumps to that value. Grabbing the thumb keeps its current value.
 		if (!(e.target as Element).matches('.slider-ball')) {
 			this.changeValueByEvent(e, rect)
 		}
 
-
-		let onPointerMove = (e: PointerEvent) => {
-
-			// Disable selecting text unexpectedly, and make sure ball not lose focus.
-			e.preventDefault()
-
-			this.changeValueByEvent(e, rect)
+		let onPointerMove = (event: PointerEvent) => {
+			if (event.pointerId === pointerId) {
+				this.changeValueByEvent(event, rect)
+			}
 		}
 
+		let endDrag = (event: PointerEvent) => {
+			if (event.pointerId !== pointerId) {
+				return
+			}
 
-		let onPointerUp = () => {
 			DOMEvents.off(document, 'pointermove', onPointerMove)
+			DOMEvents.off(document, 'pointerup', endDrag)
+			DOMEvents.off(document, 'pointercancel', endDrag)
 			this.dragging = false
 			this.fire('dragend')
 		}
 
-		
 		DOMEvents.on(document, 'pointermove', onPointerMove)
-		DOMEvents.once(document, 'pointerup', onPointerUp)
+		DOMEvents.on(document, 'pointerup', endDrag)
+		DOMEvents.on(document, 'pointercancel', endDrag)
 
 		this.fire('dragstart')
 	}

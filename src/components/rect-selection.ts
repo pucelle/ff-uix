@@ -99,17 +99,19 @@ export class RectSelection extends Component<RectSelectionEvents> {
 
 		if (this.scroller) {
 			DOMEvents.on(this.scroller, 'mousedown', this.onMouseDown, this)
+			DOMEvents.on(this.scroller, 'dragstart', this.onNativeDragStart, this)
 		}
 	}
 
 	protected override onWillDisconnect(): void {
 		if (this.scroller) {
 			DOMEvents.off(this.scroller, 'mousedown', this.onMouseDown, this)
+			DOMEvents.off(this.scroller, 'dragstart', this.onNativeDragStart, this)
 		}
 	}
 
 	protected onMouseDown(e: MouseEvent) {
-		if (this.shouldIgnoreStartEvent(e)) {
+		if (e.button !== 0 || this.shouldIgnoreStartEvent(e)) {
 			return
 		}
 		
@@ -134,18 +136,18 @@ export class RectSelection extends Component<RectSelectionEvents> {
 		DOMEvents.on(document, 'mouseup', this.onMouseUp, this)
 	}
 
+	/** Keep editing and explicitly excluded controls outside the selection gesture. */
 	protected shouldIgnoreStartEvent(e: MouseEvent): boolean {
-		if (!this.ignoreSelector) {
-			return false
-		}
+		let target = e.target as HTMLElement
+		return target.isContentEditable || !!target.closest('input, textarea')
+			|| !!(this.ignoreSelector && target.closest(this.ignoreSelector))
+	}
 
-		let target = e.target as Element
-		let ignoreMatch = target.closest(this.ignoreSelector)
-		if (ignoreMatch) {
-			return true
+	/** Let rectangle selection cross its movement threshold when the press starts on selected text. */
+	protected onNativeDragStart(e: DragEvent) {
+		if (this.startEvent && e.target instanceof Text) {
+			e.preventDefault()
 		}
-
-		return false
 	}
 
 	/** `point` is based on client origin. */
@@ -199,7 +201,6 @@ export class RectSelection extends Component<RectSelectionEvents> {
 		this.scroller!.style.setProperty('pointer-events', 'none')
 		this.scroller!.style.setProperty('user-select', 'none')
 
-		this.startEvent!.preventDefault()
 		this.fire('select-started', this.startScrollPoint!, this.startEvent!)
 	}
 

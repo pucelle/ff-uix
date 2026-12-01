@@ -89,6 +89,11 @@ export class Resizer<E = {}> extends Component<E & ResizerEvents> {
 	}
 
 	protected onMouseDown(this: Resizer, e: MouseEvent) {
+		if (e.button !== 0) {
+			return
+		}
+
+		e.preventDefault()
 		let mover = new MouseMovement(e)
 
 		mover.onMove = (moves: Coord, _m: Coord, e: MouseEvent) => {
