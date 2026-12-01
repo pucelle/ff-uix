@@ -322,7 +322,7 @@ export class Slider<E = {}> extends Component<E & SliderEvents> {
 		this.onBlur()
 		
 		DOMEvents.on(document, 'keydown', this.onKeyDown, this)
-		DOMEvents.on(document, 'wheel', this.onWheel, this)
+		DOMEvents.on(document, 'wheel', this.onWheel, this, {passive: false})
 	}
 
 	protected onKeyDown(this: Slider, e: KeyboardEvent) {
