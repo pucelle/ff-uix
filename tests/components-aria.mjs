@@ -1,7 +1,7 @@
 import {afterEach, test} from 'node:test'
 import assert from 'node:assert/strict'
 import {SSR} from 'lupos.html/ssr'
-import {UpdateQueue, trackSet} from 'lupos'
+import {UpdateQueue, trackGet, trackSet} from 'lupos'
 import {translations} from 'ff-kit'
 import {Checkbox} from '../out/components/checkbox.js'
 import {Radio} from '../out/components/radio.js'
@@ -296,6 +296,81 @@ test('popup owns expansion only while enabled, including across disconnect and r
 	binding.update(renderer, {ariaExpanded: true})
 	binding.update(null, {ariaExpanded: true})
 	assert.equal(trigger.hasAttribute('aria-expanded'), false)
+	binding.beforeDisconnectCallback()
+})
+
+test('fillDetails renders locally on connect and preserves the disclosure across updates', async () => {
+	new SSR('/')
+	let trigger = document.createElement('div')
+	let context = {name: 'First item'}
+	let binding = new popup(trigger, context)
+	let renderer = function() {
+		trackGet(this, 'name')
+		return this.name
+	}
+	let options = {fillDetails: true, key: 'shared'}
+	binding.update(renderer)
+	await binding.afterConnectCallback()
+	assert.equal(trigger.querySelector('details'), null)
+
+	binding.update(renderer, options)
+	await UpdateQueue.untilComplete()
+	let details = trigger.querySelector('details')
+	assert.equal(details.firstChild.nodeType, 3)
+	assert.equal(details.textContent, 'First item')
+	assert.equal(details.hasAttribute('open'), false)
+	assert.equal(binding.opened, false)
+	context.name = 'Second item'
+	trackSet(context, 'name')
+	await UpdateQueue.untilComplete()
+	assert.equal(trigger.querySelector('details'), details)
+	assert.equal(details.textContent, 'Second item')
+
+	binding.beforeDisconnectCallback()
+	await binding.afterConnectCallback()
+	await UpdateQueue.untilComplete()
+	assert.equal(trigger.querySelectorAll('details').length, 1)
+	assert.equal(trigger.querySelector('details'), details)
+	assert.equal(details.textContent, 'Second item')
+	binding.beforeDisconnectCallback()
+})
+
+test('SSR keeps popup disclosure content and strips only its hydration markers', async () => {
+	let ssr = new SSR('/')
+	let trigger = document.createElement('div')
+	trigger.innerHTML = '<span com html><!--outside-->Item</span>'
+	let content = document.createElement('div')
+	content.setAttribute('com', '')
+	content.innerHTML = '<!--before--><b html ssr-skip data-id="42">Armor<!--inside--></b><!--after-->'
+	let binding = new popup(trigger, {})
+	binding.update(() => content, {fillDetails: true})
+	await binding.afterConnectCallback()
+
+	let output = document.createElement('div')
+	output.innerHTML = await ssr.render(trigger)
+	let details = output.querySelector('details.popup-details')
+	assert.equal(details.outerHTML, '<details class="popup-details"><div><b data-id="42">Armor</b></div></details>')
+	let sibling = output.querySelector('span')
+	assert.ok(sibling.hasAttribute('com') && sibling.hasAttribute('html'))
+	assert.equal(sibling.firstChild.nodeType, 8)
+	assert.ok(content.hasAttribute('com'))
+	binding.beforeDisconnectCallback()
+})
+
+test('fillDetails appends directly to an authored disclosure and preserves its summary', async () => {
+	new SSR('/')
+	let trigger = document.createElement('div')
+	trigger.innerHTML = '<details open><summary>Properties</summary></details>'
+	let binding = new popup(trigger, {})
+	let content = document.createElement('div')
+	content.textContent = 'Current'
+	binding.update(() => content, {fillDetails: true})
+	await binding.afterConnectCallback()
+	await UpdateQueue.untilComplete()
+	assert.equal(content.parentElement, trigger.querySelector('details'))
+	assert.equal(trigger.querySelector('slot'), null)
+	assert.equal(trigger.textContent, 'PropertiesCurrent')
+	assert.equal(trigger.querySelector('details').hasAttribute('open'), true)
 	binding.beforeDisconnectCallback()
 })
 

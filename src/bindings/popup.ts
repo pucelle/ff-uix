@@ -1,4 +1,4 @@
-import {Binding, render, RenderResultRenderer, RenderedComponentLike, Part, IN_SSR} from 'lupos.html'
+import {Binding, render, RenderResultRenderer, RenderedComponentLike, Part, PartCallbackParameterMask, IN_SSR} from 'lupos.html'
 import {AnchorAligner, AnchorPosition, AnchorAlignerOptions, PopupStacker, ObjectUtils, DOMUtils, AsyncTaskQueue} from 'ff-kit'
 import {Popup} from '../components/popup'
 import * as SharedPopups from './popup-helpers/shared-popups'
@@ -9,6 +9,9 @@ export {TriggerType}
 
 /** Options for `:popup` */
 export interface PopupOptions extends AnchorAlignerOptions {
+
+	/** Eagerly render a separate copy in a native details element inside the trigger. */
+	fillDetails?: boolean
 
 	/** Whether popup content will be aligned to follow trigger events.
 	 * Default value is `false`.
@@ -170,6 +173,9 @@ export class popup implements Binding, Part {
 	protected updatePopupQueue: AsyncTaskQueue = new AsyncTaskQueue()
 	protected persistVisible: boolean = false
 
+	/** SSR popup content rendered directly into the trigger's disclosure. */
+	private detailsContent: RenderedComponentLike | null = null
+
 	/** Whether this binding is responsible for the trigger’s aria-expanded attribute. */
 	private ownsAriaExpanded = false
 
@@ -207,6 +213,7 @@ export class popup implements Binding, Part {
 	}
 
 	async afterConnectCallback() {
+		this.updateDetails()
 		this.updateAriaExpanded()
 		this.binder.clickToHide = this.options.autoHide
 		this.binder.setTriggerType(this.options.trigger)
@@ -219,6 +226,8 @@ export class popup implements Binding, Part {
 	}
 
 	beforeDisconnectCallback() {
+		this.detailsContent?.beforeDisconnectCallback(PartCallbackParameterMask.MoveImmediately)
+
 		if (this.opened) {
 			this.hidePopup()
 		}
@@ -257,6 +266,7 @@ export class popup implements Binding, Part {
 	update(renderer: RenderResultRenderer | null, options: Partial<PopupOptions> = {}) {
 		this.renderer = renderer
 		this.options = {...DEFAULT_POPUP_OPTIONS, ...options} as PopupOptions
+		this.updateDetails()
 		this.updateAriaExpanded()
 
 		// If should show immediately and haven't shown.
@@ -277,6 +287,32 @@ export class popup implements Binding, Part {
 		else if (this.opened && renderer) {
 			this.updatePopupQueue.enqueue(this.updatePopup.bind(this, false))
 		}
+	}
+
+	/** Keep inline content local to this trigger, independent of keyed floating popups. */
+	private updateDetails() {
+
+		// Only when IN_SSR, will fill the details.
+		if (!IN_SSR
+			|| !this.options.fillDetails
+			|| !this.renderer
+		) {
+			return
+		}
+
+		if (!this.detailsContent) {
+			let details = this.el.querySelector<HTMLDetailsElement>(':scope > details')
+			if (!details) {
+				details = document.createElement('details')
+				details.classList.add('popup-details')
+				details.setAttribute('ssr-skip', '')
+				this.el.append(details)
+			}
+
+			this.detailsContent = new RenderedComponentLike(this.renderer, this.context, details)
+		}
+
+		this.detailsContent.afterConnectCallback(PartCallbackParameterMask.MoveImmediately)
 	}
 
 	/** Leave attributes managed by other bindings alone when this popup has not opted in. */

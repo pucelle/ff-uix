@@ -41,10 +41,21 @@ export class Popup<E = {}> extends Component<E> {
 			--background: var(--popup-background);
 		}
 
+		/* A popup rendered inside its trigger's disclosure participates in the document flow. */
+		details > .popup{
+			position: static;
+			max-width: 100%;
+			max-height: none;
+		}
+
 		/** Can omit of not contain triangle. */
 		.popup-inner{
 			max-height: 100%;
 			overflow-y: auto;
+		}
+
+		.popup-details{
+			display: none;
 		}
 `
 
