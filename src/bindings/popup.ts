@@ -7,10 +7,28 @@ import {PopupTriggerBinder, TriggerType} from './popup-helpers/popup-binder'
 export {TriggerType}
 
 
-/** Options for `:popup` */
+/** Disclosures owned by fillDetails, including ones supplied by the caller. */
+const POPUP_DETAILS = new WeakSet<Element>()
+
+
+/** Whether this element is inside a server-rendered popup copy. */
+export function isInPopupDetails(el: Element): boolean {
+	if (IN_SSR) {
+		for (let details = el.closest('details'); details; details = details.parentElement?.closest('details') ?? null) {
+			if (POPUP_DETAILS.has(details)) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+
+/** Options for `:popup`. */
 export interface PopupOptions extends AnchorAlignerOptions {
 
-	/** Eagerly render a separate copy in a native details element inside the trigger. */
+	/** Render the top-level popup content into a disclosure during SSR. */
 	fillDetails?: boolean
 
 	/** Whether popup content will be aligned to follow trigger events.
@@ -296,6 +314,7 @@ export class popup implements Binding, Part {
 		if (!IN_SSR
 			|| !this.options.fillDetails
 			|| !this.renderer
+			|| isInPopupDetails(this.el)
 		) {
 			return
 		}
@@ -309,6 +328,7 @@ export class popup implements Binding, Part {
 				this.el.append(details)
 			}
 
+			POPUP_DETAILS.add(details)
 			this.detailsContent = new RenderedComponentLike(this.renderer, this.context, details)
 		}
 

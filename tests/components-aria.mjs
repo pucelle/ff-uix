@@ -335,6 +335,35 @@ test('fillDetails renders locally on connect and preserves the disclosure across
 	binding.beforeDisconnectCallback()
 })
 
+test('fillDetails keeps child triggers but never renders nested tooltip copies', async () => {
+	new SSR('/')
+	let container = document.createElement('details')
+	let outer = document.createElement('div')
+	container.append(outer)
+	let inner = document.createElement('a')
+	inner.href = '#item=42'
+	inner.textContent = 'Item'
+	let content = document.createElement('details')
+	content.append(inner)
+
+	let parent = new popup(outer, {})
+	parent.update(() => content, {fillDetails: true})
+	await parent.afterConnectCallback()
+	await UpdateQueue.untilComplete()
+
+	let calls = 0
+	let nested = new popup(inner, {})
+	nested.update(() => { calls++; return 'Nested tooltip' }, {fillDetails: true})
+	await nested.afterConnectCallback()
+	await UpdateQueue.untilComplete()
+	assert.equal(outer.querySelector('details[hidden] a'), inner)
+	assert.equal(inner.getAttribute('href'), '#item=42')
+	assert.equal(inner.querySelector('details'), null)
+	assert.equal(calls, 0)
+	nested.beforeDisconnectCallback()
+	parent.beforeDisconnectCallback()
+})
+
 test('SSR cleans presentation and hydration attributes inside generated popup disclosures', async () => {
 	let ssr = new SSR('/')
 	let trigger = document.createElement('div')
