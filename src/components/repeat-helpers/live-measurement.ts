@@ -20,10 +20,10 @@ export class LiveMeasurement extends MeasurementBase {
 	private preEndPositions: number[] | null = null
 
 	/** 
-	 * The last time placeholder size.
+	 * The last time spacer size.
 	 * Readonly outside.
 	 */
-	placeholderSize: number = 0
+	spacerSize: number = 0
 
 	/** Set `preEndPositions` before updating. */
 	setPreEndPositions(positions: number[] | null) {
@@ -63,8 +63,8 @@ export class LiveMeasurement extends MeasurementBase {
 		this.sliderPositions.endPosition = this.sliderPositions.startPosition + sliderClientSize
 	}
 
-	/** Calculate the back placeholder size as the only placeholder. */
-	getOnlyPlaceholderSize(dataCount: number): number {
+	/** Calculate the back spacer size as the only spacer. */
+	getOnlySpacerSize(dataCount: number): number {
 		if (this.preEndPositions) {
 			let end = this.preEndPositions.length > 0 ? this.preEndPositions[this.preEndPositions.length - 1] : 0
 			return end
@@ -91,9 +91,9 @@ export class LiveMeasurement extends MeasurementBase {
 		return itemSize * dataCount
 	}
 
-	/** Use the size of the only placeholder. */
-	setPlaceholderSize(size: number) {
-		this.placeholderSize = size
+	/** Use the size of the only spacer. */
+	setSpacerSize(size: number) {
+		this.spacerSize = size
 	}
 
 	override async checkUnCoveredDirection(reservedPixels: number, alignDirection: 'start' | 'end'): Promise<UnCoveredDirection | null> {

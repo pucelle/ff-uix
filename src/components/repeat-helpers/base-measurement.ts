@@ -285,21 +285,21 @@ export abstract class MeasurementBase {
 		this.sliderPositions.endPosition += diff
 	}
 
-	/** Calculate a rough front placeholder sizes. */
-	getNormalFrontPlaceholderSize(startIndex: number): number {
+	/** Calculate a rough front spacer sizes. */
+	getNormalFrontSpacerSize(startIndex: number): number {
 		let itemSize = this.getMedianItemSize()
 		return itemSize * startIndex
 	}
 
-	/** Calculate a rough back placeholder sizes. */
-	getNormalBackPlaceholderSize(endIndex: number, dataCount: number): number {
+	/** Calculate a rough back spacer sizes. */
+	getNormalBackSpacerSize(endIndex: number, dataCount: number): number {
 		let itemSize = this.getMedianItemSize()
 		return itemSize * (dataCount - endIndex)
 	}
 
-	/** Fix front placeholder size to limit it in range. */
-	fixFrontPlaceholderSize(frontSize: number, startIndex: number): number {
-		let normalSize = this.getNormalFrontPlaceholderSize(startIndex)
+	/** Fix front spacer size to limit it in range. */
+	fixFrontSpacerSize(frontSize: number, startIndex: number): number {
+		let normalSize = this.getNormalFrontSpacerSize(startIndex)
 
 		// Limit by normal size if not change much.
 		if (getChangeRate(frontSize, normalSize) > 0.5) {
@@ -313,9 +313,9 @@ export abstract class MeasurementBase {
 		return frontSize
 	}
 
-	/** Fix back placeholder size to limit it in range. */
-	fixBackPlaceholderSize(backSize: number, endIndex: number, dataCount: number): number {
-		let normalSize = this.getNormalBackPlaceholderSize(endIndex, dataCount)
+	/** Fix back spacer size to limit it in range. */
+	fixBackSpacerSize(backSize: number, endIndex: number, dataCount: number): number {
+		let normalSize = this.getNormalBackSpacerSize(endIndex, dataCount)
 
 		// Limit by normal size if changed much.
 		if (getChangeRate(backSize, normalSize) > 0.5) {

@@ -61,19 +61,29 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 		this.renderer.setPreEndPositions(this.preEndPositions)
 	}
 
-	protected override initPlaceholders() {
-		if (this.asFollower) {
+	/** Prepare the renderer's spacer without changing the DOM during hydration. */
+	protected override initSpacers() {
+		if (IN_SSR || this.asFollower || this.spacers) {
 			return
 		}
 
-		if (this.placeholders) {
-			return
+		let spacer = this.renderer?.spacer
+		if (!spacer) {
+			spacer = document.createElement('div')
+			spacer.style.cssText = 'position: absolute; left: 0; top: 0; width: 1px; visibility: hidden;'
 		}
 
-		this.placeholders = new Array(1)
-		this.placeholders[0] = document.createElement('div')
-		this.placeholders[0].style.cssText = 'position: absolute; left: 0; top: 0; width: 1px; visibility: hidden;'
-		this.scroller.prepend(this.placeholders[0])
+		this.spacers = [spacer]
+	}
+
+	/** Attach the spacer after the rows hydrate and before the renderer measures them. */
+	protected override updateLiveData() {
+		super.updateLiveData()
+
+		let spacer = this.spacers?.[0]
+		if (spacer && !spacer.parentNode && this.connected) {
+			this.scroller.prepend(spacer)
+		}
 	}
 
 	/** Init renderer when connected. */
@@ -97,7 +107,7 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 			this.doa,
 			this.updateLiveData.bind(this),
 			this.onAfterMeasured.bind(this),
-			this.placeholders?.[0] ?? null,
+			this.spacers?.[0] ?? null,
 			this.asFollower
 		)
 

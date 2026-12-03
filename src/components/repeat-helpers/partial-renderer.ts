@@ -10,19 +10,19 @@ import {RendererBase} from './base-renderer'
  *
  * When initialize or update from applying start index:
  * - Update indices.
- * - Update placeholder height and scroll position.
+ * - Update spacer height and scroll position.
  * - Cause scroll event dispatched
  * 
  * When scrolling up or down / left or right:
- * - Validate placeholder intersection ratio and adjust `startIndex`
+ * - Validate spacer intersection ratio and adjust `startIndex`
  *   or `endIndex` a little if not fully covered.
  */
 export class PartialRenderer extends RendererBase {
 
 	declare measurement: PartialMeasurement
 
-	readonly frontPlaceholder: HTMLDivElement | null
-	readonly backPlaceholder: HTMLDivElement | null
+	readonly frontSpacer: HTMLDivElement | null
+	readonly backSpacer: HTMLDivElement | null
 	
 	constructor(
 		scroller: HTMLElement,
@@ -32,12 +32,12 @@ export class PartialRenderer extends RendererBase {
 		doa: DirectionalOverflowAccessor,
 		updateCallback: () => void,
 		onAfterMeasured: () => void,
-		frontPlaceholder: HTMLDivElement | null = null,
-		backPlaceholder: HTMLDivElement | null = null
+		frontSpacer: HTMLDivElement | null = null,
+		backSpacer: HTMLDivElement | null = null
 	) {
 		super(scroller, slider, repeat, context, doa, updateCallback, onAfterMeasured)
-		this.frontPlaceholder = frontPlaceholder
-		this.backPlaceholder = backPlaceholder
+		this.frontSpacer = frontSpacer
+		this.backSpacer = backSpacer
 	}
 
 	protected initMeasurement() {
@@ -49,7 +49,7 @@ export class PartialRenderer extends RendererBase {
 		alignToStartIndex: number = this.startIndex,
 		alignToEndIndex: number = this.endIndex
 	) {
-		let frontSize = this.measurement.getNormalFrontPlaceholderSize(this.startIndex)
+		let frontSize = this.measurement.getNormalFrontSpacerSize(this.startIndex)
 		await this.setPosition(frontSize)
 
 		// Break continuous render range.
@@ -72,26 +72,26 @@ export class PartialRenderer extends RendererBase {
 	}
 
 	protected async setPosition(position: number) {
-		this.measurement.setFrontPlaceholderSize(position)
+		this.measurement.setFrontSpacerSize(position)
 
-		if (this.frontPlaceholder) {
+		if (this.frontSpacer) {
 			await barrierDOMWriting()
 
 			if (!this.connected) {
 				return
 			}
 
-			this.doa.setSize(this.frontPlaceholder, position)
+			this.doa.setSize(this.frontSpacer, position)
 		}
 	}
 
 	protected async updateRestSize() {
-		if (!this.backPlaceholder) {
+		if (!this.backSpacer) {
 			return
 		}
 
-		let backSize = this.measurement.getNormalBackPlaceholderSize(this.endIndex, this.dataCount)
-		let fixedBackSize = this.measurement.fixBackPlaceholderSize(backSize, this.endIndex, this.dataCount)
+		let backSize = this.measurement.getNormalBackSpacerSize(this.endIndex, this.dataCount)
+		let fixedBackSize = this.measurement.fixBackSpacerSize(backSize, this.endIndex, this.dataCount)
 
 		await barrierDOMWriting()
 
@@ -99,8 +99,8 @@ export class PartialRenderer extends RendererBase {
 			return
 		}
 
-		this.doa.setSize(this.backPlaceholder, fixedBackSize)
-		this.measurement.setBackPlaceholderSize(fixedBackSize)
+		this.doa.setSize(this.backSpacer, fixedBackSize)
+		this.measurement.setBackSpacerSize(fixedBackSize)
 	}
 
 	protected override async afterMeasured() {
@@ -130,10 +130,10 @@ export class PartialRenderer extends RendererBase {
 		let offsetDiff = newOffset - this.needToAlign.offset
 
 		await barrierDOMWriting()
-		let frontSize = this.measurement.frontPlaceholderSize
+		let frontSize = this.measurement.frontSpacerSize
 		let newFrontSize = frontSize - offsetDiff
 
-		let fixedFrontSize = this.measurement.fixFrontPlaceholderSize(newFrontSize, this.startIndex)
+		let fixedFrontSize = this.measurement.fixFrontSpacerSize(newFrontSize, this.startIndex)
 		if (fixedFrontSize !== frontSize) {
 			await this.setPosition(fixedFrontSize)
 			this.measurement.resetPositions(fixedFrontSize)
@@ -158,18 +158,18 @@ export class PartialRenderer extends RendererBase {
 
 			// If el located at start, it will move by slider padding top,
 			// to keep it's position, should remove slider padding.
-			position = this.measurement.frontPlaceholderSize
+			position = this.measurement.frontSpacerSize
 				+ this.doa.getOuterOffset(el, this.slider)
 				- this.doa.getStartPadding(this.slider)
 		}
 
 		// Render more at start, can't know the new position, just guess it.
 		else {
-			position = this.measurement.frontPlaceholderSize
+			position = this.measurement.frontSpacerSize
 				+ (this.startIndex - oldStartIndex) * this.measurement.getMedianItemSize()
 			
 			// Fix position to make sure it doesn't have more that 10x difference than normal.
-			//position = this.measurement.fixFrontPlaceholderSize(position, this.startIndex, 10)
+			//position = this.measurement.fixFrontSpacerSize(position, this.startIndex, 10)
 
 			await this.setNeedToAlign(0)
 		}

@@ -341,7 +341,7 @@ test('SSR keeps popup disclosure content and strips only its hydration markers',
 	trigger.innerHTML = '<span com html><!--outside-->Item</span>'
 	let content = document.createElement('div')
 	content.setAttribute('com', '')
-	content.innerHTML = '<!--before--><b html ssr-skip data-id="42">Armor<!--inside--></b><!--after-->'
+	content.innerHTML = '<!--before--><b html ssr-clean data-id="42">Armor<!--inside--></b><!--after-->'
 	let binding = new popup(trigger, {})
 	binding.update(() => content, {fillDetails: true})
 	await binding.afterConnectCallback()

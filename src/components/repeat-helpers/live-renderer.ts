@@ -10,7 +10,7 @@ import {RendererBase} from './base-renderer'
  *
  * When initialize or update from applying start index:
  * - Update indices.
- * - Update placeholder height and scroll position.
+ * - Update spacer height and scroll position.
  * - Cause scroll event dispatched
  * - Validate scroll viewport coverage and re-render if required.
  * 
@@ -21,8 +21,8 @@ import {RendererBase} from './base-renderer'
 export class LiveRenderer extends RendererBase {
 
 	declare measurement: LiveMeasurement
-	declare readonly frontPlaceholder: null
-	declare readonly backPlaceholder: null
+	declare readonly frontSpacer: null
+	declare readonly backSpacer: null
 
 	/** 
 	 * Whether partial rendering content as follower,
@@ -34,8 +34,8 @@ export class LiveRenderer extends RendererBase {
 	/** If provided and not 0, will use it forever and never read scroller size. */
 	private directScrollerSize: number = 0
 
-	/** The only placeholder. */
-	private placeholder: HTMLDivElement | null
+	/** The only spacer. */
+	readonly spacer: HTMLDivElement | null
 
 	constructor(
 		scroller: HTMLElement,
@@ -45,11 +45,11 @@ export class LiveRenderer extends RendererBase {
 		doa: DirectionalOverflowAccessor,
 		updateCallback: () => void,
 		onAfterMeasured: () => void,
-		placeholder: HTMLDivElement | null,
+		spacer: HTMLDivElement | null,
 		asFollower: boolean
 	) {
 		super(scroller, slider, repeat, context, doa, updateCallback, onAfterMeasured)
-		this.placeholder = placeholder
+		this.spacer = spacer
 		this.asFollower = asFollower
 	}
 
@@ -146,7 +146,7 @@ export class LiveRenderer extends RendererBase {
 	}
 
 	protected override async updateRestSize() {
-		if (!this.placeholder) {
+		if (!this.spacer) {
 			return
 		}
 
@@ -156,24 +156,24 @@ export class LiveRenderer extends RendererBase {
 		}
 		
 		// Calc back size by last time rendering result.
-		let oldBackSize = Math.max(0, this.measurement.placeholderSize - this.measurement.sliderPositions.endPosition)
-		let fixedBackSize = this.measurement.fixBackPlaceholderSize(oldBackSize, this.endIndex, this.dataCount)
+		let oldBackSize = Math.max(0, this.measurement.spacerSize - this.measurement.sliderPositions.endPosition)
+		let fixedBackSize = this.measurement.fixBackSpacerSize(oldBackSize, this.endIndex, this.dataCount)
 
 		// Update back size only when have much rate of difference.
 		if (fixedBackSize !== oldBackSize) {
-			let placeholderSize = this.measurement.sliderPositions.endPosition + fixedBackSize
-			await this.setPlaceholderSize(placeholderSize)
+			let spacerSize = this.measurement.sliderPositions.endPosition + fixedBackSize
+			await this.setSpacerSize(spacerSize)
 		}
 	}
 
-	/** Set size for the only placeholder. */
-	protected async setPlaceholderSize(size: number) {
-		if (!this.placeholder) {
+	/** Set size for the only spacer. */
+	protected async setSpacerSize(size: number) {
+		if (!this.spacer) {
 			return
 		}
 		
 		await barrierDOMWriting()
-		this.doa.setSize(this.placeholder, size)
+		this.doa.setSize(this.spacer, size)
 	}
 
 	protected override async afterMeasured() {
@@ -190,14 +190,14 @@ export class LiveRenderer extends RendererBase {
 			await this.alignByResettingScroll()
 		}
 
-		// Front placeholder have too much difference when scrolling up.
+		// Front spacer have too much difference when scrolling up.
 		// Assume we have a title at index `0` have 50px, and other contents are all 200px.
 		// And right now the `startIndex` is `1`. So we can't simply fix front size.
 		else if (this.alignDirection === 'end') {
 			let frontSize = this.measurement.sliderPositions.startPosition
 
 			if (this.startIndex > 0 && frontSize <= 0) {
-				let fixedFrontSize = this.measurement.fixFrontPlaceholderSize(frontSize, this.startIndex)
+				let fixedFrontSize = this.measurement.fixFrontSpacerSize(frontSize, this.startIndex)
 				let diff = fixedFrontSize - frontSize
 				let newStartPosition = this.measurement.sliderPositions.startPosition + diff
 				let newEndPosition = this.measurement.sliderPositions.endPosition + diff
@@ -213,15 +213,15 @@ export class LiveRenderer extends RendererBase {
 		}
 
 		// When reach end index but not scroll end.
-		// Placeholder size should be keep consistent with end position.
+		// Spacer size should be keep consistent with end position.
 		if (this.endIndex === this.dataCount) {
-			await this.setPlaceholderSize(this.measurement.sliderPositions.endPosition)
+			await this.setSpacerSize(this.measurement.sliderPositions.endPosition)
 		}
 
 		// When scrolling down, and reach scroll end but not end index.
-		// This is very rare because we have updated placeholder size using previously measured.
+		// This is very rare because we have updated spacer size using previously measured.
 		else if (this.alignDirection === 'start' && this.endIndex < this.dataCount) {
-			let oldBackSize = this.measurement.placeholderSize - this.measurement.sliderPositions.endPosition
+			let oldBackSize = this.measurement.spacerSize - this.measurement.sliderPositions.endPosition
 			if (oldBackSize < 0) {
 				await this.updateRestSize()
 			}

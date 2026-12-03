@@ -60,11 +60,11 @@ enum ScrollState {
  *
  * When initialize or update from applying start index:
  * - Update indices.
- * - Update placeholder height and scroll position.
+ * - Update spacer height and scroll position.
  * - Cause scroll event dispatched
  * 
  * When scrolling up or down / left or right:
- * - Validate placeholder intersection ratio and adjust `startIndex`
+ * - Validate spacer intersection ratio and adjust `startIndex`
  *   or `endIndex` a little if not fully covered.
  */
 export abstract class RendererBase {
@@ -564,7 +564,7 @@ export abstract class RendererBase {
 	/** Update start position of rendered result after setting new indices. */
 	protected abstract setPosition(position: number): Promise<void>
 
-	/** Update size of placeholder after dynamic content progressively. */
+	/** Update size of spacer after dynamic content progressively. */
 	protected abstract updateRestSize(): Promise<void>
 
 	/** After update complete, and after `measureAfterRendered`, do more check or do element alignment. */

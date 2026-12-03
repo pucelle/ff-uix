@@ -15,11 +15,11 @@ export class PartialMeasurement extends MeasurementBase {
 	 */
 	initialPosition: number = 0
 
-	/** Size of latest back placeholder that after slider. */
-	backPlaceholderSize: number = 0
+	/** Size of latest back spacer that after slider. */
+	backSpacerSize: number = 0
 
-	/** Get size of latest front placeholder that before slider. */
-	get frontPlaceholderSize() {
+	/** Get size of latest front spacer that before slider. */
+	get frontSpacerSize() {
 		return this.sliderPositions.startPosition
 	}
 
@@ -29,19 +29,19 @@ export class PartialMeasurement extends MeasurementBase {
 
 	protected updateSliderPositions(sliderClientSize: number) {
 
-		// front placeholder size will be set by `setFrontPlaceholderSize`.
+		// front spacer size will be set by `setFrontSpacerSize`.
 		this.initialPosition = this.doa.getOffset(this.slider.previousElementSibling as HTMLElement, this.scroller)
 		this.sliderPositions.endPosition = this.sliderPositions.startPosition + sliderClientSize
 	}
 
-	/** Set front placeholder size. */
-	setFrontPlaceholderSize(frontSize: number) {
+	/** Set front spacer size. */
+	setFrontSpacerSize(frontSize: number) {
 		this.sliderPositions.startPosition = frontSize
 	}
 
-	/** Set back placeholder size. */
-	setBackPlaceholderSize(backSize: number) {
-		this.backPlaceholderSize = backSize
+	/** Set back spacer size. */
+	setBackSpacerSize(backSize: number) {
+		this.backSpacerSize = backSize
 	}
 
 	/** Check cover situation and decide where to render more contents. */
@@ -53,9 +53,9 @@ export class PartialMeasurement extends MeasurementBase {
 		let scrolled = this.doa.getScrolled(this.scroller)
 		let initialPosition = this.doa.getOffset(this.slider.previousElementSibling as HTMLElement, this.scroller)
 		let scrollerStart = initialPosition - scrolled
-		let sliderStart = this.frontPlaceholderSize + scrollerStart
+		let sliderStart = this.frontSpacerSize + scrollerStart
 		let sliderEnd = sliderStart + sliderSize
-		let scrollerEnd = sliderEnd + this.backPlaceholderSize
+		let scrollerEnd = sliderEnd + this.backSpacerSize
 
 		// Out-of-view at start.
 		if (scrollerEnd < 0) {

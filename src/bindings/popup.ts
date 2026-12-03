@@ -305,7 +305,7 @@ export class popup implements Binding, Part {
 			if (!details) {
 				details = document.createElement('details')
 				details.classList.add('popup-details')
-				details.setAttribute('ssr-skip', '')
+				details.setAttribute('ssr-clean', '')
 				this.el.append(details)
 			}
 

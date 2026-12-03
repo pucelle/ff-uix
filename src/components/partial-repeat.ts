@@ -60,8 +60,8 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 	 */
 	guessedItemSize: number = 0
 
-	/** Placeholders at front or end. */
-	protected placeholders: HTMLDivElement[] | null = null
+	/** Spacers at front or end. */
+	protected spacers: HTMLDivElement[] | null = null
 
 	/** Partial content renderer. */
 	protected renderer!: UnObserved<RendererBase>
@@ -192,7 +192,7 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 	protected override onConnected(this: PartialRepeat<any, {}>) {
 		super.onConnected()
 
-		this.initPlaceholders()
+		this.initSpacers()
 		this.initRenderer()
 		this.renderer.connect()
 	}
@@ -206,34 +206,35 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 		
 		this.renderer.disconnect()
 
-		// If remove current component from parent, remove placeholder also.
+		// If remove current component from parent, remove spacer also.
 		if ((param & PartCallbackParameterMask.AsDirectNode) > 0) {
-			if (this.placeholders) {
-				this.placeholders[0].remove()
-				this.placeholders[1].remove()
-				this.placeholders = null
+			if (this.spacers) {
+				for (let spacer of this.spacers) {
+					spacer.remove()
+				}
+				this.spacers = null
 			}
 		}
 	}
 
-	protected initPlaceholders() {
+	protected initSpacers() {
 		if (IN_SSR) {
 			return
 		}
 			
-		if (this.placeholders) {
+		if (this.spacers) {
 			return
 		}
 
-		this.placeholders = new Array(2)
-		this.placeholders[0] = document.createElement('div')
-		this.placeholders[0].style.cssText = 'width: 100%; visibility: hidden;'
+		this.spacers = new Array(2)
+		this.spacers[0] = document.createElement('div')
+		this.spacers[0].style.cssText = 'width: 100%; visibility: hidden;'
 
-		this.placeholders[1] = document.createElement('div')
-		this.placeholders[1].style.cssText = 'width: 100%; visibility: hidden;'
+		this.spacers[1] = document.createElement('div')
+		this.spacers[1].style.cssText = 'width: 100%; visibility: hidden;'
 
-		this.el.before(this.placeholders[0])
-		this.el.after(this.placeholders[1])
+		this.el.before(this.spacers[0])
+		this.el.after(this.spacers[1])
 	}
 
 	/** Init renderer when connected. */
@@ -250,8 +251,8 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 			this.doa,
 			this.updateLiveData.bind(this),
 			this.onAfterMeasured.bind(this),
-			this.placeholders?.[0] ?? null,
-			this.placeholders?.[1] ?? null
+			this.spacers?.[0] ?? null,
+			this.spacers?.[1] ?? null
 		)
 
 		this.renderer
