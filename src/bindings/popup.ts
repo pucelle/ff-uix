@@ -8,14 +8,14 @@ export {TriggerType}
 
 
 /** Disclosures owned by fillDetails, including ones supplied by the caller. */
-const POPUP_DETAILS = new WeakSet<Element>()
+const PopupDetails = new WeakSet<Element>()
 
 
 /** Whether this element is inside a server-rendered popup copy. */
 export function isInPopupDetails(el: Element): boolean {
 	if (IN_SSR) {
 		for (let details = el.closest('details'); details; details = details.parentElement?.closest('details') ?? null) {
-			if (POPUP_DETAILS.has(details)) {
+			if (PopupDetails.has(details)) {
 				return true
 			}
 		}
@@ -328,7 +328,7 @@ export class popup implements Binding, Part {
 				this.el.append(details)
 			}
 
-			POPUP_DETAILS.add(details)
+			PopupDetails.add(details)
 			this.detailsContent = new RenderedComponentLike(this.renderer, this.context, details)
 		}
 
