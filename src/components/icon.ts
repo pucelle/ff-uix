@@ -1,4 +1,4 @@
-import {Component, html, css} from 'lupos.html'
+import {Component, html, css, IN_SSR} from 'lupos.html'
 import {parseSVGCode} from '../icons'
 
 
@@ -72,7 +72,7 @@ export class Icon<Events = any> extends Component<Events> {
 				viewBox=${[x, y, viewWidth, viewHeight].join(' ')}
 				width=${renderWidth}
 				height=${renderHeight}
-				:html=${inner}
+				:html=${IN_SSR ? null : inner}
 			></svg>
 		`
 	}

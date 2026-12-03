@@ -304,7 +304,7 @@ export class popup implements Binding, Part {
 			let details = this.el.querySelector<HTMLDetailsElement>(':scope > details')
 			if (!details) {
 				details = document.createElement('details')
-				details.classList.add('popup-details')
+				details.hidden = true
 				details.setAttribute('ssr-clean', '')
 				this.el.append(details)
 			}

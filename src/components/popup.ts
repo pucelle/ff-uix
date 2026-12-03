@@ -54,9 +54,6 @@ export class Popup<E = {}> extends Component<E> {
 			overflow-y: auto;
 		}
 
-		.popup-details{
-			display: none;
-		}
 `
 
 	/** Default triangle width, the size of bottom side of the triangle. */

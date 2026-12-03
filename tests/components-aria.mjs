@@ -335,23 +335,27 @@ test('fillDetails renders locally on connect and preserves the disclosure across
 	binding.beforeDisconnectCallback()
 })
 
-test('SSR keeps popup disclosure content and strips only its hydration markers', async () => {
+test('SSR cleans presentation and hydration attributes inside generated popup disclosures', async () => {
 	let ssr = new SSR('/')
 	let trigger = document.createElement('div')
-	trigger.innerHTML = '<span com html><!--outside-->Item</span>'
+	trigger.innerHTML = '<span class="chip" style="color: blue" com html><!--outside-->Item</span>'
 	let content = document.createElement('div')
 	content.setAttribute('com', '')
-	content.innerHTML = '<!--before--><b html ssr-clean data-id="42">Armor<!--inside--></b><!--after-->'
+	content.innerHTML = '<!--before--><b class="quality" style="color: green" html ssr-clean ssr iid="12" data-id="42"><a href="#armor" aria-label="Armor rating">Armor</a><!--inside--></b><!--after-->'
 	let binding = new popup(trigger, {})
 	binding.update(() => content, {fillDetails: true})
 	await binding.afterConnectCallback()
 
 	let output = document.createElement('div')
 	output.innerHTML = await ssr.render(trigger)
-	let details = output.querySelector('details.popup-details')
-	assert.equal(details.outerHTML, '<details class="popup-details"><div><b data-id="42">Armor</b></div></details>')
+	let details = output.querySelector('details[hidden]')
+	assert.equal(details.innerHTML, '<div><b><a href="#armor" aria-label="Armor rating">Armor</a></b></div>')
+	assert.deepEqual([...details.getAttributeNames()], ['hidden'])
 	let sibling = output.querySelector('span')
 	assert.ok(sibling.hasAttribute('com') && sibling.hasAttribute('html'))
+	assert.equal(sibling.className, 'chip')
+	assert.ok(sibling.hasAttribute('style'))
+	assert.ok(content.querySelector('b.quality[style][ssr-clean]'))
 	assert.equal(sibling.firstChild.nodeType, 8)
 	assert.ok(content.hasAttribute('com'))
 	binding.beforeDisconnectCallback()
