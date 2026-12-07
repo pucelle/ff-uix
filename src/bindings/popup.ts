@@ -282,6 +282,7 @@ export class popup implements Binding, Part {
 	}
 
 	update(renderer: RenderResultRenderer | null, options: Partial<PopupOptions> = {}) {
+		let previousFlipDirection = this.options.flipDirection
 		this.renderer = renderer
 		this.options = {...DEFAULT_POPUP_OPTIONS, ...options} as PopupOptions
 		this.updateDetails()
@@ -303,6 +304,10 @@ export class popup implements Binding, Part {
 		
 		// If popup has popped-up, should update it.
 		else if (this.opened && renderer) {
+			if (this.aligner && previousFlipDirection !== this.options.flipDirection) {
+				this.aligner.updateOptions({...this.aligner.options, flipDirection: this.options.flipDirection})
+			}
+
 			this.updatePopupQueue.enqueue(this.updatePopup.bind(this, false))
 		}
 	}

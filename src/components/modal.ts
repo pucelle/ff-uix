@@ -1,5 +1,5 @@
 import {css, html, Component, RenderResult, fade, RenderResultRenderer} from 'lupos.html'
-import {AnchorAligner, t} from 'ff-kit'
+import {AnchorAligner, AnchorAlignerOptions, t} from 'ff-kit'
 import {DOMModifiableEvents, UpdateQueue} from 'lupos'
 import {Icon} from './icon'
 import {IconClose} from '../icons'
@@ -7,6 +7,7 @@ import {Button} from './button'
 import {tooltip} from '../bindings/tooltip'
 import {role} from '../bindings/role'
 import {Router} from './router'
+import {device} from '../tools'
 
 
 export interface ModelAction {
@@ -58,10 +59,15 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 			box-shadow: 0 0 var(--popup-shadow-blur-radius) var(--popup-shadow-color);
 			background: var(--background);
 			border: var(--popup-border-width) solid var(--border-color);
-			max-width: calc(100dvw - 2rem);
-			max-height: calc(100dvh - 2rem);
+			max-width: 100dvw;
+			max-height: 100dvh;
 			overflow: hidden;
 			--background: var(--popup-background);
+
+			@media (max-width: 768px) {
+				border-bottom-left-radius: 0;
+				border-bottom-right-radius: 0;
+			}
 		}
 
 		.modal-mask{
@@ -141,7 +147,7 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 	/** To contain both modal and mask. */
 	declare static tagName: 'slot'
 
-	
+
 	/** Modal title. */
 	title: string = ''
 
@@ -302,7 +308,7 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 		}
 
 		UpdateQueue.untilComplete().then(() => {
-			this.toCenter()
+			this.align()
 		})
 	}
 
@@ -331,12 +337,16 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 		}
 	}
 
-	protected toCenter() {
+	protected align() {
 		if (!this.modalEl) {
 			return
 		}
 
-		new AnchorAligner(this.modalEl, {position: 'c'}).alignTo(document.documentElement)
+		let options: Partial<AnchorAlignerOptions> = device.phone
+			? {position: 'b-b', gaps: 0, edgeGaps: 0, flipDirection: 'none'}
+			: {position: 'c'}
+			
+		new AnchorAligner(this.modalEl, options).alignTo(document.documentElement)
 	}
 
 	/**

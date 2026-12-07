@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {PopupStacker} from 'ff-kit'
+import {AnchorAligner, PopupStacker} from 'ff-kit'
 
 
 vi.mock('../src/bindings/popup-helpers/popup-binder', () => ({
@@ -73,6 +73,23 @@ describe('popup binding', () => {
 		binding.showPopup()
 		expect(binding.opened).toBe(true)
 		expect(binding.shows).toHaveBeenCalledOnce()
+	})
+
+	it('updates the current aligner when flipDirection changes while open', () => {
+		let binding = createPopup()
+		let renderer = () => null
+		binding.update(renderer, {flipDirection: 'vertical'})
+		binding.showPopup()
+
+		let updateOptions = vi.fn()
+		let options = {position: 'b', gaps: 4, flipDirection: 'vertical'}
+		binding['aligner'] = {options, updateOptions} as unknown as AnchorAligner
+
+		binding.update(renderer, {flipDirection: 'none'})
+		expect(updateOptions).toHaveBeenCalledWith({...options, flipDirection: 'none'})
+
+		binding.update(renderer)
+		expect(updateOptions).toHaveBeenLastCalledWith({...options, flipDirection: undefined})
 	})
 
 	it('delays hover opening and cancels it on leave before showing', () => {
