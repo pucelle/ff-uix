@@ -61,7 +61,7 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 	guessedItemSize: number = 0
 
 	/** Spacers at front or end. */
-	protected spacers: HTMLDivElement[] | null = null
+	protected spacers: HTMLElement[] | null = null
 
 	/** Partial content renderer. */
 	protected renderer!: UnObserved<RendererBase>
@@ -164,6 +164,7 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 
 		this.updateRendering()
 		this.handleUpdated()
+		this.attachSpacers()
 	}
 
 	protected override render() {
@@ -212,29 +213,31 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 				for (let spacer of this.spacers) {
 					spacer.remove()
 				}
-				this.spacers = null
 			}
 		}
 	}
 
+	/** Prepare spacers without inserting nodes into markup awaiting hydration. */
 	protected initSpacers() {
-		if (IN_SSR) {
-			return
-		}
-			
-		if (this.spacers) {
+		if (IN_SSR || this.spacers) {
 			return
 		}
 
-		this.spacers = new Array(2)
-		this.spacers[0] = document.createElement('div')
-		this.spacers[0].style.cssText = 'width: 100%; visibility: hidden;'
+		let tagName = this.el.localName === 'tbody' ? 'tbody' : 'div'
+		this.spacers = [document.createElement(tagName), document.createElement(tagName)]
+		
+		for (let spacer of this.spacers) {
+			spacer.style.cssText = 'width: 100%; visibility: hidden;'
+			spacer.setAttribute('aria-hidden', 'true')
+		}
+	}
 
-		this.spacers[1] = document.createElement('div')
-		this.spacers[1].style.cssText = 'width: 100%; visibility: hidden;'
-
-		this.el.before(this.spacers[0])
-		this.el.after(this.spacers[1])
+	/** Insert spacers after the rows hydrate and before measuring them. */
+	protected attachSpacers() {
+		if (this.spacers && this.connected && !this.spacers[0].parentNode) {
+			this.el.before(this.spacers[0])
+			this.el.after(this.spacers[1])
+		}
 	}
 
 	/** Init renderer when connected. */

@@ -28,6 +28,9 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 	/** Partial content renderer. */
 	declare protected renderer: LiveRenderer
 
+	/** Spacer for the height of the whole scroll area. */
+	declare protected spacers: HTMLDivElement[] | null
+
 	override reservedPixels: number = 400
 
 	/** 
@@ -77,8 +80,7 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 	}
 
 	/** Attach the spacer after the rows hydrate and before the renderer measures them. */
-	protected override updateLiveData() {
-		super.updateLiveData()
+	protected override attachSpacers() {
 
 		let spacer = this.spacers?.[0]
 		if (spacer && !spacer.parentNode && this.connected) {

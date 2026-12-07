@@ -5,6 +5,8 @@ import {Selections, sleep, ListUtils} from 'ff-kit'
 import {ColumnWidthResizer} from './table-helpers/column-width-resizer'
 import {RemoteStore} from '../data/remote-store'
 import {LiveRepeat} from './live-repeat'
+import {PartialRepeat} from './partial-repeat'
+import {device} from '../tools/device'
 import {Repeat} from './repeat'
 import {AsyncLiveRepeat} from './live-repeat-async'
 import {Icon} from './icon'
@@ -142,6 +144,20 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 			display: flex;
 			flex-direction: column;
 			height: 200px;
+		}
+
+		.table-partial-rows{
+			height: auto;
+			min-height: 0;
+
+			> .table-body{
+				flex: none;
+				overflow: visible;
+
+				> .table-table{
+					position: static;
+				}
+			}
 		}
 
 		.table-head{
@@ -342,6 +358,9 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 	 */
 	live: boolean = false
 
+	/** Scroll ancestor for partially rendered rows in the phone grid. */
+	partialScrollerSelector: string | null = null
+
 	/**
 	* How many pixels to reserve to reduce update frequency when scrolling.
 	* On Windows, scroll for 100px each time.
@@ -446,7 +465,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 	protected resizingColumnIndex: number = -1
 
 	/** Repeat component used. */
-	protected repeatRef!: Repeat<T> | LiveRepeat<T> | AsyncLiveRepeat<T>
+	protected repeatRef!: Repeat<T> | PartialRepeat<T> | AsyncLiveRepeat<T>
 
 	/** The start row index when starting row rect selection. */
 	protected rectSelectionStartRow: LowerIndexWithin | null = null
@@ -579,7 +598,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 			return 0
 		}
 
-		return (this.repeatRef as LiveRepeat<T>).startIndex
+		return (this.repeatRef as PartialRepeat<T>).startIndex
 	}
 
 	/** The end slicing index of the live data. */
@@ -588,7 +607,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 			return 0
 		}
 
-		return (this.repeatRef as LiveRepeat<T>).endIndex
+		return (this.repeatRef as PartialRepeat<T>).endIndex
 	}
 
 	/** 
@@ -600,7 +619,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 			return this.repeatRef.data as T[]
 		}
 
-		return (this.repeatRef as LiveRepeat<T>).liveData
+		return (this.repeatRef as PartialRepeat<T>).liveData
 	}
 
 	/** Get latest align direction. */
@@ -609,7 +628,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 			return null
 		}
 
-		return (this.repeatRef as LiveRepeat<T>).alignDirection
+		return (this.repeatRef as PartialRepeat<T>).alignDirection
 	}
 
 	protected override onConnected() {
@@ -674,6 +693,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 			<template class="table" role="table"
 				aria-rowcount=${rowCount}
 				:class.grid-on-phone=${this.gridOnPhone}
+				:class.table-partial-rows=${this.usePartialRows}
 				:watchWidth=${this.onWidthChange}
 				@mousedown=${this.onMouseDown}
 			>
@@ -810,6 +830,14 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 		`
 	}
 
+	/** Whether this phone grid shares the surrounding scroll area. */
+	protected get usePartialRows(): boolean {
+		return this.live
+			&& this.gridOnPhone
+			&& device.phone
+			&& !!this.partialScrollerSelector && !(this.store instanceof RemoteStore)
+	}
+
 	protected renderRows() {
 		if (this.store instanceof RemoteStore) {
 			return html`
@@ -822,6 +850,20 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 					.guessedItemSize=${this.guessedItemSize}
 					.dataLoader=${(this.store as RemoteStore).dataLoader}
 					@freshly-updated=${this.onLiveUpdated}
+					@measured=${this.onLiveMeasured}
+				/>
+			`
+		}
+		else if (this.usePartialRows) {
+			return html`
+				<PartialRepeat tagName="tbody" role="rowgroup" :ref=${this.repeatRef}
+					.reservedPixels=${this.reservedPixels}
+					.reservedCount=${this.reservedCount}
+					.renderFn=${(item: T, index: number) => this.renderRow(item, index - this.startIndex)}
+					.scrollerSelector=${this.partialScrollerSelector}
+					.guessedItemSize=${this.guessedItemSize}
+					.data=${this.store.currentData}
+					@updated=${this.onLiveUpdated}
 					@measured=${this.onLiveMeasured}
 				/>
 			`

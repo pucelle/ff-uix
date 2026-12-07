@@ -21,8 +21,8 @@ export class PartialRenderer extends RendererBase {
 
 	declare measurement: PartialMeasurement
 
-	readonly frontSpacer: HTMLDivElement | null
-	readonly backSpacer: HTMLDivElement | null
+	readonly frontSpacer: HTMLElement | null
+	readonly backSpacer: HTMLElement | null
 	
 	constructor(
 		scroller: HTMLElement,
@@ -32,8 +32,8 @@ export class PartialRenderer extends RendererBase {
 		doa: DirectionalOverflowAccessor,
 		updateCallback: () => void,
 		onAfterMeasured: () => void,
-		frontSpacer: HTMLDivElement | null = null,
-		backSpacer: HTMLDivElement | null = null
+		frontSpacer: HTMLElement | null = null,
+		backSpacer: HTMLElement | null = null
 	) {
 		super(scroller, slider, repeat, context, doa, updateCallback, onAfterMeasured)
 		this.frontSpacer = frontSpacer
@@ -136,7 +136,6 @@ export class PartialRenderer extends RendererBase {
 		let fixedFrontSize = this.measurement.fixFrontSpacerSize(newFrontSize, this.startIndex)
 		if (fixedFrontSize !== frontSize) {
 			await this.setPosition(fixedFrontSize)
-			this.measurement.resetPositions(fixedFrontSize)
 		}
 
 		this.needToAlign = null

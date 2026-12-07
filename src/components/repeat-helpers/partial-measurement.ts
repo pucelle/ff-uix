@@ -34,9 +34,9 @@ export class PartialMeasurement extends MeasurementBase {
 		this.sliderPositions.endPosition = this.sliderPositions.startPosition + sliderClientSize
 	}
 
-	/** Set front spacer size. */
+	/** Move the measured slider without changing its measured size. */
 	setFrontSpacerSize(frontSize: number) {
-		this.sliderPositions.startPosition = frontSize
+		this.resetPositions(frontSize)
 	}
 
 	/** Set back spacer size. */

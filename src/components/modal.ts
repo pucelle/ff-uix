@@ -81,7 +81,7 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 			align-items: center;
 			flex: none;
 			font-size: calc(1em - 1px);
-			padding: 0 1.2em;
+			padding-left: 1.2em;
 			border-bottom: 1px solid var(--border-color);
 			color: var(--heading-color);
 		}
@@ -99,7 +99,6 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 			display: flex;
 			align-self: stretch;
 			margin-top: 0;
-			margin-right: -1.2em;
 			width: 3em;
 			cursor: pointer;
 
@@ -145,6 +144,8 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 			}
 
 			.modal-close{
+				width: 3.4em;
+
 				svg{
 					width: 32px;
 					height: 32px;
@@ -227,6 +228,7 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 		return html`
 			<div class="modal-header">
 				<div class="modal-title" id=${'modal-title-' + this.iid}>${this.title}</div>
+				${this.renderHeaderActions()}
 				<Icon class="modal-close"
 					:role="button" aria-label=${t('close')}
 					.code=${IconClose}
@@ -235,6 +237,11 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 				/>
 			</div>
 		`
+	}
+
+	/** Render optional actions between the title and close button. */
+	protected renderHeaderActions(): RenderResult {
+		return null
 	}
 
 	protected onClickMask() {
