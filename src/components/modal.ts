@@ -59,8 +59,8 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 			box-shadow: 0 0 var(--popup-shadow-blur-radius) var(--popup-shadow-color);
 			background: var(--background);
 			border: var(--popup-border-width) solid var(--border-color);
-			max-width: 100dvw;
-			max-height: 100dvh;
+			max-width: calc(100dvw - 3em);
+			max-height: calc(100dvh - 3em);
 			overflow: hidden;
 			--background: var(--popup-background);
 		}
@@ -139,6 +139,8 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 
 		@media (max-width: 768px) {
 			.modal{
+				max-width: 100dvw;
+				max-height: 100dvh;
 				border-bottom-left-radius: 0;
 				border-bottom-right-radius: 0;
 			}
@@ -149,6 +151,10 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 				svg{
 					width: 32px;
 					height: 32px;
+				}
+
+				line{
+					vector-effect: non-scaling-stroke;
 				}
 			}
 		}

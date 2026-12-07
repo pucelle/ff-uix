@@ -337,14 +337,13 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 				.table-row{
 					display: grid;
 					align-items: center;
-					margin-block: 0.6em;
-					padding: 0.4em;
-					border-radius: 3px;
-					background: color-mix(in srgb, var(--text-color) 5%, transparent);
+					padding: 0.4em 0;
+					border-bottom: 1px solid var(--border-color-light);
 				}
 
 				.table-cell{
 					border-bottom: none;
+					padding: 0;
 				}
 			}
 		}
