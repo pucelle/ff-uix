@@ -63,11 +63,6 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 			max-height: 100dvh;
 			overflow: hidden;
 			--background: var(--popup-background);
-
-			@media (max-width: 768px) {
-				border-bottom-left-radius: 0;
-				border-bottom-right-radius: 0;
-			}
 		}
 
 		.modal-mask{
@@ -142,7 +137,21 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 		.modal-third{
 			margin-right: auto;
 		}
-	`
+
+		@media (max-width: 768px) {
+			.modal{
+				border-bottom-left-radius: 0;
+				border-bottom-right-radius: 0;
+			}
+
+			.modal-close{
+				svg{
+					width: 32px;
+					height: 32px;
+				}
+			}
+		}
+`
 
 	/** To contain both modal and mask. */
 	declare static tagName: 'slot'
@@ -345,7 +354,7 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 		let options: Partial<AnchorAlignerOptions> = device.phone
 			? {position: 'b-b', gaps: 0, edgeGaps: 0, flipDirection: 'none'}
 			: {position: 'c'}
-			
+
 		new AnchorAligner(this.modalEl, options).alignTo(document.documentElement)
 	}
 

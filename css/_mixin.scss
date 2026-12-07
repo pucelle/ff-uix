@@ -11,12 +11,29 @@
 }
 
 
+/// Wider than pad width (1024px).
+@mixin pad {
+	@media (min-width: 1025px) {
+		@content;
+	}
+}
+
+
 /// Under phone width (768px).
 @mixin phone {
 	@media (max-width: 768px) {
 		@content;
 	}
 }
+
+
+/// Wider than phone width (768px).
+@mixin non-phone {
+	@media (min-width: 769px) {
+		@content;
+	}
+}
+
 
 
 /// Under specified width.
