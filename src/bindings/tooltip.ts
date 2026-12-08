@@ -32,6 +32,7 @@ export interface TooltipOptions extends PopupOptions{
 const DEFAULT_TOOLTIP_OPTIONS: Partial<TooltipOptions> = {
 
 	key: 'tooltip',
+	touchFallback: false,
 
 	position: 'r',
 	gaps: 1,

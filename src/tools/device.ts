@@ -9,6 +9,14 @@ export class Device implements Observed {
 	/** When under phone size. */
 	phone = typeof window !== 'undefined' ? window.innerWidth <= 768 : false
 
+	/** Whether the viewport is at least as tall as it is wide. */
+	portrait = typeof window !== 'undefined' && window.innerHeight >= window.innerWidth
+
+	/** Whether the viewport is wider than it is tall. */
+	get landscape(): boolean {
+		return !this.portrait
+	}
+
 	/** Current device width. */
 	width = typeof window !== 'undefined' ? window.innerWidth : 1920
 
@@ -27,12 +35,13 @@ export class Device implements Observed {
 				this.pad = window.innerWidth <= 1024
 				this.phone = window.innerWidth <= 768
 				this.width = window.innerWidth
+				this.portrait = window.innerHeight >= window.innerWidth
 			})
 		}
 
-		this.mouse = matchMedia('(hover: hover)').matches
+		this.mouse = typeof matchMedia === 'function' ? matchMedia('(hover: hover)').matches : true
 		this.touch = !this.mouse
-		this.highDPI = devicePixelRatio >= 1.5
+		this.highDPI = typeof devicePixelRatio !== 'undefined' && devicePixelRatio >= 1.5
 	}
 }
 

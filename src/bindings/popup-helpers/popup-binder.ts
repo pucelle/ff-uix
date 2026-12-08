@@ -26,7 +26,10 @@ interface PopupTriggerConfig {
 	/** Toggle opened state and show or hide popup immediately. */
 	onToggleShowHide: () => void
 
-	/** After this time in ms to show. */
+	/** Whether outside interaction may dismiss the popup. */
+	canDismiss: () => boolean
+
+	/** Read the configured popup options. */
 	getOptions: () => PopupOptions
 }
 
@@ -194,14 +197,15 @@ export class PopupTriggerBinder {
 			this.bindMouseLeave(hideDelay, content)
 		}
 		else if (this.trigger === 'click' || this.trigger === 'contextmenu') {
-			DOMEvents.on(document, 'mousedown', this.onDocMouseDownOrTouchStart, this)
+			DOMEvents.on(document, 'mousedown', this.onDocMouseDown, this)
 			DOMEvents.on(document, 'wheel', this.onDocMouseWheel, this, {passive: true})
-		}
-		else if (this.trigger === 'hold') {
-			DOMEvents.on(document, 'touchstart', this.onDocMouseDownOrTouchStart, this)
 		}
 		else if (this.trigger === 'focus') {
 			DOMEvents.on(this.el, 'blur', this.hidePopupLater, this)
+		}
+
+		if (this.shouldDismissesOnOutsideTouch()) {
+			DOMEvents.on(document, 'touchstart', this.onOutsideTouch, this, {capture: true, passive: false})
 		}
 
 		this.bound |= BoundMask.Leave
@@ -220,23 +224,35 @@ export class PopupTriggerBinder {
 		)
 	}
 
-	/** Trigger when mouse down on document, and not inside `el` or popup. */
-	private onDocMouseDownOrTouchStart(e: Event) {
-		let target = e.target as Element
+	/** Whether this popup can be dismissed by touching outside it. */
+	private shouldDismissesOnOutsideTouch() {
+		return this.trigger === 'click' || this.trigger === 'contextmenu'
+			|| this.trigger === 'mousedown' || this.trigger === 'hold'
+	}
 
-		// Ignores contextmenu mousedown if current is not triggered by contextmenu.
-		if (e.type === 'mousedown'
-			&& (e as MouseEvent).button === 2
-			&& this.trigger !== 'contextmenu'
+	/** Cancel the touch before the browser dispatches mouse events to the control underneath. */
+	private onOutsideTouch(e: TouchEvent) {
+		let target = e.target as Element
+		if (!this.contentWillLeave
+			|| !this.config.canDismiss()
+			|| this.el.contains(target)
+			|| PopupStacker.hasContainedOrPopped(this.contentWillLeave, target)
 		) {
 			return
 		}
 
-		// For contextmenu, never test target contains.
-		if (this.trigger !== 'contextmenu' && this.el.contains(target)) {
+		e.preventDefault()
+		e.stopPropagation()
+		this.config.onImmediateHide()
+	}
+
+	/** Dismiss on a mouse press while leaving that press available to the target. */
+	private onDocMouseDown(e: MouseEvent) {
+		let target = e.target as Element
+		if (this.trigger !== 'contextmenu' && (e.button === 2 || this.el.contains(target))) {
 			return
 		}
-		
+
 		if (!this.contentWillLeave
 			|| this.clickToHide
 			|| !PopupStacker.hasContainedOrPopped(this.contentWillLeave, target)
@@ -280,14 +296,15 @@ export class PopupTriggerBinder {
 			}
 		}
 		else if (this.trigger === 'click' || this.trigger === 'contextmenu') {
-			DOMEvents.off(document, 'mousedown', this.onDocMouseDownOrTouchStart, this)
+			DOMEvents.off(document, 'mousedown', this.onDocMouseDown, this)
 			DOMEvents.off(document, 'wheel', this.onDocMouseWheel, this)
-		}
-		else if (this.trigger === 'hold') {
-			DOMEvents.off(document, 'touchstart', this.onDocMouseDownOrTouchStart, this)
 		}
 		else if (this.trigger === 'focus') {
 			DOMEvents.off(this.el, 'blur', this.hidePopupLater, this)
+		}
+
+		if (this.shouldDismissesOnOutsideTouch()) {
+			DOMEvents.off(window, 'touchstart', this.onOutsideTouch, this, true)
 		}
 
 		this.bound &= ~BoundMask.Leave

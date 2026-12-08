@@ -1,5 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {AnchorAligner, PopupStacker} from 'ff-kit'
+import type {AnchorPosition} from 'ff-kit'
+import {Device, device} from '../src/tools/device'
 
 
 vi.mock('../src/bindings/popup-helpers/popup-binder', () => ({
@@ -49,6 +51,7 @@ describe('popup binding', () => {
 
 	afterEach(() => {
 		vi.restoreAllMocks()
+		vi.unstubAllGlobals()
 		vi.useRealTimers()
 	})
 
@@ -62,6 +65,90 @@ describe('popup binding', () => {
 		expect(binding['binder'].setTriggerType).toHaveBeenCalledWith('click')
 		expect(binding['binder'].setMatchSelector).toHaveBeenCalledWith('.item')
 		expect(binding['binder'].bindEnter).toHaveBeenCalledOnce()
+	})
+
+	it('updates portrait and landscape on resize', () => {
+		let viewport = Object.assign(new EventTarget(), {innerWidth: 390, innerHeight: 844})
+		vi.stubGlobal('window', viewport)
+		let device = new Device()
+
+		expect(device).toMatchObject({phone: true, portrait: true, landscape: false})
+		Object.assign(viewport, {innerWidth: 700, innerHeight: 390})
+		viewport.dispatchEvent(new Event('resize'))
+		expect(device).toMatchObject({phone: true, portrait: false, landscape: true})
+	})
+
+	it.each<[boolean, boolean, boolean, AnchorPosition, string, AnchorPosition]>([
+		[false, true, true, 'lt', 'click', 'tl'],
+		[false, true, true, 'rt', 'click', 'tr'],
+		[false, true, true, 'lb', 'click', 'bl'],
+		[false, true, true, 'rb', 'click', 'br'],
+		[false, true, true, 'l', 'click', 'b'],
+		[false, true, true, 'tr-tl', 'click', 'tl'],
+		[false, true, true, 'br', 'click', 'br'],
+		[false, true, false, 'r', 'click', 'r'],
+		[false, false, true, 'r', 'click', 'r'],
+		[true, true, true, 'r', 'hover', 'r'],
+	])('resolves touch fallback for mouse=%s phone=%s portrait=%s and position %s', async (
+		mouse, phone, portrait, position, trigger, alignment
+	) => {
+		let previous = {mouse: device.mouse, phone: device.phone, portrait: device.portrait}
+		Object.assign(device, {mouse, phone, portrait})
+
+		try {
+			let binding = createPopup()
+			binding.update(() => null, {position})
+			await binding.afterConnectCallback()
+			expect(binding['binder'].trigger).toBe(trigger)
+			binding.showPopup()
+			expect(binding['alignmentPosition']).toBe(alignment)
+			binding.beforeDisconnectCallback()
+		}
+		finally {
+			Object.assign(device, previous)
+		}
+	})
+
+	it('preserves hover when touch fallback is disabled', async () => {
+		let previous = {mouse: device.mouse, phone: device.phone, portrait: device.portrait}
+		Object.assign(device, {mouse: false, phone: true, portrait: true})
+
+		try {
+			let binding = createPopup()
+			binding.update(() => null, {touchFallback: false, position: 'r'})
+			await binding.afterConnectCallback()
+			expect(binding['binder'].trigger).toBe('hover')
+			binding.showPopup()
+			expect(binding['alignmentPosition']).toBe('r')
+			binding.beforeDisconnectCallback()
+		}
+		finally {
+			Object.assign(device, previous)
+		}
+	})
+
+	it('keeps the opening placement until the popup is reopened', () => {
+		let previous = {mouse: device.mouse, phone: device.phone, portrait: device.portrait}
+		Object.assign(device, {mouse: false, phone: true, portrait: true})
+
+		try {
+			let binding = createPopup()
+			let renderer = () => null
+			binding.update(renderer, {position: 'r'})
+			binding.showPopup()
+			expect(binding['alignmentPosition']).toBe('b')
+
+			device.portrait = false
+			binding.update(renderer, {position: 'r'})
+			expect(binding['alignmentPosition']).toBe('b')
+
+			binding.hidePopup()
+			binding.showPopup()
+			expect(binding['alignmentPosition']).toBe('r')
+		}
+		finally {
+			Object.assign(device, previous)
+		}
 	})
 
 	it('does not open without content and opens only once when requested repeatedly', () => {

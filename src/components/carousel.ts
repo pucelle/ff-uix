@@ -13,6 +13,10 @@ export class Carousel extends Component {
 		.carousel{
 			position: relative;
 			overflow: hidden;
+
+			&[data-horizontal-swipe]{
+				touch-action: pan-y pinch-zoom;
+			}
 		}
 
 		.carousel-inner{
@@ -104,6 +108,7 @@ export class Carousel extends Component {
 
 		return html`
 			<template class="carousel"
+				data-horizontal-swipe=${slidable ? '' : null}
 				:watchWidth=${(width: number) => this.containerWidth = width}
 				?:on=${slidable, 'slide:translate', this.handleSlideTranslate}
 				?:on=${slidable, 'slide', this.handleSlide}
@@ -143,12 +148,10 @@ export class Carousel extends Component {
 		this.slidingTranslate = moves.x
 	}
 
-	protected handleSlide(direction: BoxOffsetKey) {
-		if (direction === 'left') {
-			this.navigateBy(1)
-		}
-		else if (direction === 'right') {
-			this.navigateBy(-1)
+	/** Select the adjacent page on a horizontal swipe. */
+	protected handleSlide(_e: TouchEvent, direction: BoxOffsetKey) {
+		if (direction === 'left' || direction === 'right') {
+			this.navigateBy(direction === 'left' ? 1 : -1)
 		}
 	}
 

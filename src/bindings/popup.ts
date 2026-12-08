@@ -1,5 +1,6 @@
 import {Binding, render, RenderResultRenderer, RenderedComponentLike, Part, PartCallbackParameterMask, IN_SSR} from 'lupos.html'
-import {AnchorAligner, AnchorPosition, AnchorAlignerOptions, PopupStacker, ObjectUtils, DOMUtils, AsyncTaskQueue} from 'ff-kit'
+import {AnchorAligner, AnchorPosition, AnchorAlignerOptions, PopupStacker, ObjectUtils, DOMUtils, AsyncTaskQueue, Direction, parseAlignDirections} from 'ff-kit'
+import {device} from '../tools/device'
 import {Popup} from '../components/popup'
 import * as SharedPopups from './popup-helpers/shared-popups'
 import {PopupState} from './popup-helpers/popup-state'
@@ -56,6 +57,9 @@ export interface PopupOptions extends AnchorAlignerOptions {
 	 * Default value is `hover`.
 	 */
 	trigger: TriggerType
+
+	/** Use click for hover popups without a mouse and vertical placement on portrait phones. Defaults to true. */
+	touchFallback?: boolean
 
 	/** 
 	 * Delay showing in milliseconds, such that mouse hover unexpected will not cause layer popup.
@@ -156,6 +160,7 @@ export const DEFAULT_POPUP_OPTIONS: Partial<PopupOptions> = {
 
 	followEvents: false, 
 	trigger: 'hover',
+	touchFallback: true,
 	showDelay: 0,
 	hideDelay: 100,
 	showImmediately: false,
@@ -197,6 +202,12 @@ export class popup implements Binding, Part {
 	/** Whether this binding is responsible for the trigger’s aria-expanded attribute. */
 	private ownsAriaExpanded = false
 
+	/** Whether the trigger listeners are connected. */
+	private connected = false
+
+	/** Whether this opening uses the portrait phone placement. */
+	private useVerticalTouchPlacement = false
+
 	/** Help to update popup content by newly rendered result. */
 	protected rendered: RenderedComponentLike | null = null
 
@@ -217,10 +228,14 @@ export class popup implements Binding, Part {
 			onCancelShow: this.onCancelShow.bind(this),
 			onToggleShowHide: this.onToggleShowHide.bind(this),
 			getOptions: () => this.options,
+			canDismiss: () => !this.shouldKeepVisible(),
 		})
 
 		this.state = new PopupState({
-			onDoShow: this.doShow.bind(this),
+			onDoShow: () => {
+				this.useVerticalTouchPlacement = this.shouldUsesTouchFallback && device.phone && device.portrait
+				this.doShow()
+			},
 			onDoHide: this.doHide.bind(this),
 		})
 	}
@@ -231,12 +246,10 @@ export class popup implements Binding, Part {
 	}
 
 	async afterConnectCallback() {
+		this.connected = true
 		this.updateDetails()
 		this.updateAriaExpanded()
-		this.binder.clickToHide = this.options.autoHide
-		this.binder.setTriggerType(this.options.trigger)
-		this.binder.setMatchSelector(this.options.matchSelector)
-		this.binder.bindEnter()
+		this.bindTrigger()
 
 		if (this.shouldShowImmediately()) {
 			this.showPopupLater()
@@ -244,6 +257,7 @@ export class popup implements Binding, Part {
 	}
 
 	beforeDisconnectCallback() {
+		this.connected = false
 		this.detailsContent?.beforeDisconnectCallback(PartCallbackParameterMask.MoveImmediately)
 
 		if (this.opened) {
@@ -285,6 +299,17 @@ export class popup implements Binding, Part {
 		let previousFlipDirection = this.options.flipDirection
 		this.renderer = renderer
 		this.options = {...DEFAULT_POPUP_OPTIONS, ...options} as PopupOptions
+
+		// After trigger type changed.
+		if (this.connected && this.binder.trigger !== this.triggerType) {
+			this.state.willNotShow()
+			this.bindTrigger()
+
+			if (this.opened && this.popup) {
+				this.binder.bindLeave(this.options.hideDelay, this.popup.el)
+			}
+		}
+
 		this.updateDetails()
 		this.updateAriaExpanded()
 
@@ -305,11 +330,55 @@ export class popup implements Binding, Part {
 		// If popup has popped-up, should update it.
 		else if (this.opened && renderer) {
 			if (this.aligner && previousFlipDirection !== this.options.flipDirection) {
-				this.aligner.updateOptions({...this.aligner.options, flipDirection: this.options.flipDirection})
+				this.aligner.updateOptions({...this.aligner.options, flipDirection: this.alignmentFlipDirection})
 			}
 
 			this.updatePopupQueue.enqueue(this.updatePopup.bind(this, false))
 		}
+	}
+
+	/** Check whether this hover popup uses touch activation. */
+	private get shouldUsesTouchFallback(): boolean {
+		return !IN_SSR && !!this.options.touchFallback && this.options.trigger === 'hover' && !device.mouse
+	}
+
+	/** Effective trigger for the current input device. */
+	private get triggerType(): TriggerType {
+		return this.shouldUsesTouchFallback ? 'click' : this.options.trigger
+	}
+
+	/** Bind the configured or touch fallback trigger. */
+	private bindTrigger() {
+		this.binder.clickToHide = this.options.autoHide
+		this.binder.setTriggerType(this.triggerType)
+		this.binder.setMatchSelector(this.options.matchSelector)
+		this.binder.bindEnter()
+	}
+
+	/** Choose the closest vertical placement using the original anchor alignment. */
+	private get alignmentPosition(): AnchorPosition {
+		let position = this.options.position
+		if (!this.useVerticalTouchPlacement || AnchorAligner.getAnchorFaceDirection(position).beVertical) {
+			return position
+		}
+
+		let [, anchor] = parseAlignDirections(position)
+		if (anchor.vertical === Direction.Center) {
+			return 'b'
+		}
+
+		let side = anchor.vertical === Direction.Top ? 't' : 'b'
+
+		let edge = anchor.horizontal === Direction.Left ? 'l'
+			: anchor.horizontal === Direction.Right ? 'r' : 'c'
+
+		return `${side}${edge}` as AnchorPosition
+	}
+
+	/** Keep the viewport flip on the placement axis for portrait touch popups. */
+	private get alignmentFlipDirection(): AnchorAlignerOptions['flipDirection'] {
+		let direction = this.options.flipDirection
+		return this.useVerticalTouchPlacement && direction !== 'none' ? 'vertical' : direction
 	}
 
 	/** Keep inline content local to this trigger, independent of keyed floating popups. */
@@ -462,6 +531,10 @@ export class popup implements Binding, Part {
 			return
 		}
 
+		// A rapid reopen can still have the frozen aligner from the previous opening.
+		this.aligner?.stop()
+		this.aligner = null
+
 		if (this.options.activeClassName) {
 			this.getActiveTarget().classList.add(...this.options.activeClassName.split(' '))
 		}
@@ -580,7 +653,8 @@ export class popup implements Binding, Part {
 		}
 
 		// Update popup properties.
-		popup.triangleDirection = AnchorAligner.getAnchorFaceDirection(this.options.position).opposite.toBoxOffsetKey()!
+		let position = this.aligner?.options.position ?? this.alignmentPosition
+		popup.triangleDirection = AnchorAligner.getAnchorFaceDirection(position).opposite.toBoxOffsetKey()!
 		
 		// Set to none only when `pointable` is `false`.
 		if (this.options.pointable !== undefined) {
@@ -656,11 +730,11 @@ export class popup implements Binding, Part {
 		let keepVisible = this.shouldKeepVisible()
 
 		return ObjectUtils.cleanEmptyValues({
-			position: this.options?.position as AnchorPosition,
+			position: this.alignmentPosition,
 			gaps: this.options?.gaps,
 			edgeGaps: this.options?.edgeGaps,
 			stickToEdges: this.options?.stickToEdges && !keepVisible,
-			flipDirection: this.options?.flipDirection,
+			flipDirection: this.alignmentFlipDirection,
 			fixedTriangle: this.options?.fixedTriangle,
 			triangle: triangle ?? undefined,
 			reAnchor: this.options?.reAnchor,
@@ -685,7 +759,6 @@ export class popup implements Binding, Part {
 
 	/** Do hide popup action. */
 	protected async doHide(immediately: boolean) {
-
 		// Hold placement before close callbacks can hide or remove the trigger.
 		this.aligner?.freeze()
 
