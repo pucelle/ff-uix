@@ -192,7 +192,7 @@ export abstract class DraggableBase<T = any> implements Part {
  *  touch-action: none;
  * `
  * 
- * or `@include non-select;`.
+ * Use `@include non-select;` for the selection and callout rules. Set `touch-action: none` on the touch drag surface.
  */
 export class draggable<T = any> extends DraggableBase<T> implements Binding, Part {
 
