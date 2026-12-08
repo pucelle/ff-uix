@@ -12,7 +12,7 @@
 
 
 /// Wider than pad width (1024px).
-@mixin pad {
+@mixin non-pad {
 	@media (min-width: 1025px) {
 		@content;
 	}

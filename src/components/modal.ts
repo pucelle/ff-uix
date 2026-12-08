@@ -99,7 +99,7 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 			display: flex;
 			align-self: stretch;
 			margin-top: 0;
-			width: 3em;
+			width: 3.5em;
 			cursor: pointer;
 
 			&:hover, &:focus{
