@@ -14,10 +14,8 @@ function bindPopup() {
 	let outside = document.querySelector('#outside')!
 	let nested = document.querySelector('#nested')!
 	let submenu = document.querySelector('#submenu')!
-	let viewport = new EventTarget()
 	let page = new EventTarget()
 	vi.stubGlobal('document', page)
-	vi.stubGlobal('window', viewport)
 
 	let canDismiss = vi.fn(() => true)
 	let onWillHide = vi.fn()
@@ -35,15 +33,15 @@ function bindPopup() {
 	binder.setTriggerType('click')
 	binder.bindLeave(100, popup)
 
-	return {binder, viewport, page, trigger, popup, outside, nested, submenu, canDismiss, onWillHide, onImmediateHide}
+	return {binder, page, trigger, popup, outside, nested, submenu, canDismiss, onWillHide, onImmediateHide}
 }
 
 
 /** Send a cancelable event with the requested content target. */
-function press(viewport: EventTarget, target: Element, type: string = 'touchstart') {
+function press(page: EventTarget, target: Element, type: string = 'touchstart') {
 	let event = new Event(type, {bubbles: true, cancelable: true})
 	Object.defineProperty(event, 'target', {value: target})
-	viewport.dispatchEvent(event)
+	page.dispatchEvent(event)
 	return event
 }
 
@@ -54,11 +52,11 @@ describe('popup outside dismissal', () => {
 	})
 
 	it('consumes the outside touch and releases the capture listener on close', () => {
-		let {viewport, outside, onImmediateHide} = bindPopup()
+		let {page, outside, onImmediateHide} = bindPopup()
 
-		expect(press(viewport, outside).defaultPrevented).toBe(true)
+		expect(press(page, outside).defaultPrevented).toBe(true)
 		expect(onImmediateHide).toHaveBeenCalledOnce()
-		expect(press(viewport, outside).defaultPrevented).toBe(false)
+		expect(press(page, outside).defaultPrevented).toBe(false)
 	})
 
 	it('lets a desktop mouse press through and schedules dismissal', () => {
@@ -71,11 +69,11 @@ describe('popup outside dismissal', () => {
 	})
 
 	it('lets touches on the trigger and popup through even when auto-hide is enabled', () => {
-		let {binder, viewport, page, trigger, nested, onWillHide, onImmediateHide} = bindPopup()
+		let {binder, page, trigger, nested, onWillHide, onImmediateHide} = bindPopup()
 		binder.clickToHide = true
 
-		expect(press(viewport, trigger).defaultPrevented).toBe(false)
-		expect(press(viewport, nested).defaultPrevented).toBe(false)
+		expect(press(page, trigger).defaultPrevented).toBe(false)
+		expect(press(page, nested).defaultPrevented).toBe(false)
 		expect(onWillHide).not.toHaveBeenCalled()
 		expect(press(page, nested, 'mousedown').defaultPrevented).toBe(false)
 		expect(onWillHide).toHaveBeenCalledOnce()
@@ -84,12 +82,12 @@ describe('popup outside dismissal', () => {
 	})
 
 	it('allows touches in a nested popup and outside a popup kept visible', () => {
-		let {binder, viewport, submenu, nested, outside, canDismiss, onImmediateHide} = bindPopup()
+		let {binder, page, submenu, nested, outside, canDismiss, onImmediateHide} = bindPopup()
 		PopupStacker.onEnter(nested, submenu)
 
-		expect(press(viewport, submenu).defaultPrevented).toBe(false)
+		expect(press(page, submenu).defaultPrevented).toBe(false)
 		canDismiss.mockReturnValue(false)
-		expect(press(viewport, outside).defaultPrevented).toBe(false)
+		expect(press(page, outside).defaultPrevented).toBe(false)
 		expect(onImmediateHide).not.toHaveBeenCalled()
 
 		PopupStacker.destroy(nested)
