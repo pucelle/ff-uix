@@ -314,6 +314,7 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 					.overflowDirection="vertical"
 					.guessedItemSize=${25}
 					.scrollerSelector=${this.partialRenderingScrollerSelector}
+					.measureItemSizes
 				/>
 			`
 		}

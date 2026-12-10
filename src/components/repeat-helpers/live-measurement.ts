@@ -35,7 +35,7 @@ export class LiveMeasurement extends MeasurementBase {
 			return index > 0 ? this.preEndPositions[index - 1] : 0
 		}
 		else {
-			return this.getMedianItemSize() * index
+			return this.getAverageItemSize() * index
 		}
 	}
 
@@ -49,7 +49,7 @@ export class LiveMeasurement extends MeasurementBase {
 			return startIndex
 		}
 		else {
-			let itemSize = this.getMedianItemSize()
+			let itemSize = this.getAverageItemSize()
 			let startIndex = itemSize > 0 ? Math.floor(scrolled / itemSize) : 0
 
 			return startIndex
@@ -70,7 +70,7 @@ export class LiveMeasurement extends MeasurementBase {
 			return end
 		}
 
-		let itemSize = this.getMedianItemSize()
+		let itemSize = this.getAverageItemSize()
 
 		// Can reuse previous measured end slider position properties.
 		if (this.indices.endIndex <= dataCount

@@ -104,6 +104,13 @@ export class DirectionalOverflowAccessor {
 		}
 	}
 
+	/** Client size perpendicular to the scroll direction. */
+	getCrossClientSize(el: Element): number {
+		return this.direction === 'vertical'
+			? el.clientWidth
+			: el.clientHeight
+	}
+
 	/** Client size include padding, border, scroll bar size. */
 	getOffsetSize(el: HTMLElement): number {
 		if (this.direction === 'vertical') {

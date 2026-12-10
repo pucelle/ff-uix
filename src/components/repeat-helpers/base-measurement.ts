@@ -139,19 +139,11 @@ export abstract class MeasurementBase {
 
 	/* Whether has measured or specified guessed item size. */
 	hasMeasured(): boolean {
-		return this.getMedianItemSize() > 0
+		return this.getAverageItemSize() > 0
 	}
 
 	/** Get item size. */
 	getAverageItemSize(): number {
-		return this.stat.getAverageSize() || this.guessedItemSize
-	}
-
-	/** 
-	 * Get median item size.
-	 * Prefer median size because sometimes there are few like expanded item existing.
-	 */
-	getMedianItemSize(): number {
 		return this.stat.getAverageSize() || this.guessedItemSize
 	}
 
@@ -164,7 +156,7 @@ export abstract class MeasurementBase {
 			return reservedCount
 		}
 
-		let itemSize = this.getMedianItemSize()
+		let itemSize = this.getAverageItemSize()
 		if (itemSize === 0) {
 			return reservedCount
 		}
@@ -188,7 +180,7 @@ export abstract class MeasurementBase {
 
 	/** Calc slider position by aligning specified index of item with start or end edge of slider. */
 	calcSliderPosition(index: number, _alignAt: 'start' | 'end'): number {
-		return this.getMedianItemSize() * index
+		return this.getAverageItemSize() * index
 	}
 
 	/** 
@@ -210,7 +202,7 @@ export abstract class MeasurementBase {
 		
 		let scrolled = this.doa.getScrolled(this.scroller)
 		let sliderInitialOffset = this.doa.getOffset(this.slider.previousElementSibling as HTMLElement, this.scroller)
-		let itemSize = this.getMedianItemSize()
+		let itemSize = this.getAverageItemSize()
 		let startIndex = itemSize > 0 ? Math.floor((scrolled - sliderInitialOffset) / itemSize) : 0
 
 		return startIndex
@@ -287,13 +279,13 @@ export abstract class MeasurementBase {
 
 	/** Calculate a rough front spacer sizes. */
 	getNormalFrontSpacerSize(startIndex: number): number {
-		let itemSize = this.getMedianItemSize()
+		let itemSize = this.getAverageItemSize()
 		return itemSize * startIndex
 	}
 
 	/** Calculate a rough back spacer sizes. */
 	getNormalBackSpacerSize(endIndex: number, dataCount: number): number {
-		let itemSize = this.getMedianItemSize()
+		let itemSize = this.getAverageItemSize()
 		return itemSize * (dataCount - endIndex)
 	}
 

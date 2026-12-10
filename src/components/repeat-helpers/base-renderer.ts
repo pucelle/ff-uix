@@ -706,8 +706,8 @@ export abstract class RendererBase {
 				needReset = true
 			}
 
-			// Locate to the end position of the last element.
-			else if (this.endIndex !== oldEndIndex) {
+			// Prepending can move the leading spacer even when the last row stays mounted.
+			else if (this.endIndex !== oldEndIndex || this.startIndex !== oldStartIndex) {
 				position = await this.getContinuousPosition(oldStartIndex, alignDirection)
 			}
 		}
@@ -729,15 +729,16 @@ export abstract class RendererBase {
 	/** 
 	 * Set `needToAlign` property, to align after measured.
 	 * `index` is the child element index within live data range.
+	 * `renderedStartIndex` refers to the current DOM, which may still show the previous range.
 	 */
-	protected async setNeedToAlign(index: number) {
+	protected async setNeedToAlign(index: number, renderedStartIndex: number = this.startIndex) {
 		await barrierDOMReading()
 		
 		let child = this.getRepeatChild(index)
 
 		// To re-align element after measured.
 		this.needToAlign = {
-			index: index + this.startIndex,
+			index: index + renderedStartIndex,
 			scrolled: this.doa.getScrolled(this.scroller),
 			offset: this.doa.getOffset(child, this.scroller),
 		}

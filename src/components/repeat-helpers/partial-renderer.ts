@@ -162,15 +162,12 @@ export class PartialRenderer extends RendererBase {
 				- this.doa.getStartPadding(this.slider)
 		}
 
-		// Render more at start, can't know the new position, just guess it.
+		// Prepend using measured sizes where possible, then align the same existing row.
 		else {
 			position = this.measurement.frontSpacerSize
-				+ (this.startIndex - oldStartIndex) * this.measurement.getMedianItemSize()
-			
-			// Fix position to make sure it doesn't have more that 10x difference than normal.
-			//position = this.measurement.fixFrontSpacerSize(position, this.startIndex, 10)
+				- this.measurement.getEstimatedRangeSize(this.startIndex, oldStartIndex)
 
-			await this.setNeedToAlign(0)
+			await this.setNeedToAlign(0, oldStartIndex)
 		}
 	
 		return position

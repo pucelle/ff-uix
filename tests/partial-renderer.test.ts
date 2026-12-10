@@ -36,11 +36,60 @@ function createRenderer() {
 	renderer['connected'] = true
 	renderer.dataCount = 100
 	renderer.setGuessedItemSize(25)
-	return {renderer, front, back, measured}
+	return {renderer, front, back, measured, doa, repeat}
 }
 
 
 describe('PartialRenderer spacers', () => {
+	it('anchors the old first row when prepending rows', async () => {
+		let {renderer} = createRenderer()
+		renderer.startIndex = 8
+		renderer.measurement.setFrontSpacerSize(250)
+
+		expect(await renderer['getContinuousPosition'](10, 'end')).toBe(200)
+		expect(renderer['needToAlign']?.index).toBe(10)
+	})
+
+	it('reduces the front spacer when prepending without dropping the last row', async () => {
+		let {renderer, front} = createRenderer()
+		renderer.startIndex = 9
+		renderer.endIndex = 12
+		renderer.reservedCount = 4
+		renderer.measurement.setFrontSpacerSize(225)
+
+		await renderer['updateContinuously']('end', 8, 12)
+
+		expect(front.style.height).toBe('200px')
+		expect(renderer['needToAlign']?.index).toBe(9)
+	})
+
+	it('counts a measured expanded row once and invalidates it when the layout width changes', async () => {
+		let {renderer, repeat, doa} = createRenderer()
+		let data = Array.from({length: 10}, (_, index) => index)
+		let rows = [{start: 0, end: 24}, {start: 25, end: 124}, {start: 125, end: 149}]
+		Object.assign(repeat, {children: rows})
+		vi.spyOn(doa, 'getCrossClientSize').mockReturnValue(480)
+		vi.spyOn(doa, 'getInnerSize').mockReturnValue(149)
+		vi.spyOn(doa, 'getClientSize').mockReturnValue(149)
+		vi.spyOn(doa, 'getOuterOffset').mockImplementation(el => (el as unknown as typeof rows[number]).start)
+		vi.spyOn(doa, 'getEndOuterOffset').mockImplementation(el => (el as unknown as typeof rows[number]).end)
+		vi.spyOn(doa, 'getScrolled').mockReturnValue(190)
+		renderer.measurement.setMeasuredData(data)
+		renderer.measurement.measureRenderedItemSizes(0, 3)
+
+		expect(renderer.measurement.getNormalFrontSpacerSize(2)).toBe(125)
+		expect(renderer.measurement.getNormalBackSpacerSize(2, 10)).toBe(200)
+		expect(await renderer.measurement.calcStartIndexByScrolled()).toBe(1)
+
+		renderer.measurement.setMeasuredData([...data])
+		expect(renderer.measurement.getNormalFrontSpacerSize(2)).toBe(125)
+
+		vi.mocked(doa.getCrossClientSize).mockReturnValue(360)
+		Object.assign(repeat, {children: [{start: 0, end: 24}, {start: 25, end: 49}]})
+		await renderer.measurement.measureAfterRendered(2, 4)
+		expect(renderer.measurement.getNormalFrontSpacerSize(2)).toBe(50)
+	})
+
 	it.each([
 		{endIndex: 100, measuredEndIndex: 70, expected: 0},
 		{endIndex: 26, measuredEndIndex: 100, expected: 1850},

@@ -1,4 +1,4 @@
-import {effect, trackGet, UnObserved, untilBarriersComplete, UpdateQueue} from 'lupos'
+import {barrierDOMReading, effect, trackGet, UnObserved, untilBarriersComplete, UpdateQueue} from 'lupos'
 import {Repeat, RepeatRenderFn} from './repeat'
 import {html, IN_SSR, PartCallbackParameterMask, PerFrameTransitionEasingName} from 'lupos.html'
 import {PartialRenderer} from './repeat-helpers/partial-renderer'
@@ -59,6 +59,13 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 	 * If `guessedItemSize` changed more than 33%, will cause restart item size stat.
 	 */
 	guessedItemSize: number = 0
+
+	/** 
+	 * When `true`, will measure every individual item size.
+	 * Normally set it to `true` only when item size changes much,
+	 * like having expanded sub list.
+	 */
+	measureItemSizes: boolean = false
 
 	/** Spacers at front or end. */
 	protected spacers: HTMLElement[] | null = null
@@ -121,6 +128,10 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 	@effect
 	protected applyDataCount() {
 		if (this.renderer) {
+			if (this.renderer instanceof PartialRenderer) {
+				this.renderer.measurement.setMeasuredData(this.measureItemSizes ? this.data : null)
+			}
+
 			this.renderer.dataCount = this.data?.length ?? 0
 			this.willUpdate()
 		}
@@ -140,7 +151,21 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 			return
 		}
 
-		await this.renderer.update()
+		let renderer = this.renderer
+		if (!IN_SSR && this.measureItemSizes && this.needsHydrate && renderer instanceof PartialRenderer) {
+			await barrierDOMReading()
+			if (!this.connected || !this.data) {
+				return
+			}
+
+			if (this.needsHydrate) {
+				// Server markup may include more rows than the initial client window.
+				let count = Math.min(this.data.length, this.el.children.length)
+				renderer.measurement.measureRenderedItemSizes(0, count)
+			}
+		}
+
+		await renderer.update()
 	}
 
 	/** 
