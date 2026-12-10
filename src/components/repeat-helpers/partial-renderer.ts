@@ -110,6 +110,18 @@ export class PartialRenderer extends RendererBase {
 
 	/** Do element alignment by adjusting scroll offset. */
 	protected async alignByResettingFrontSize() {
+		if (this.startIndex === 0) {
+			
+			// A list replacement can keep the previous spacer without scheduling an anchor adjustment.
+			this.needToAlign = null
+
+			if (this.measurement.frontSpacerSize !== 0) {
+				await this.setPosition(0)
+			}
+
+			return
+		}
+
 		if (!this.needToAlign) {
 			return
 		}

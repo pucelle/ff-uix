@@ -41,6 +41,18 @@ function createRenderer() {
 
 
 describe('PartialRenderer spacers', () => {
+	it('clears the leading spacer when a replacement list starts at its first row', async () => {
+		let {renderer, front} = createRenderer()
+		renderer.startIndex = 0
+		renderer.measurement.setFrontSpacerSize(317)
+		front.style.height = '317px'
+
+		await renderer['afterMeasured']()
+
+		expect(front.style.height).toBe('0px')
+		expect(renderer.measurement.frontSpacerSize).toBe(0)
+	})
+
 	it('anchors the old first row when prepending rows', async () => {
 		let {renderer} = createRenderer()
 		renderer.startIndex = 8
