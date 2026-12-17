@@ -39,6 +39,10 @@ export class Slider<E = {}> extends Component<E & SliderEvents> {
 			}
 		}
 
+		.slider-inset{
+			padding-inline: calc(var(--slider-ball-size) * 0.5);
+		}
+
 		.slider-groove{
 			position: relative;
 		}
@@ -119,6 +123,8 @@ export class Slider<E = {}> extends Component<E & SliderEvents> {
 		}
 	`
 
+	/** Indicates the slider track is inset to keep the thumb within its bounds. */
+	inset: boolean = true
 
 	/** Whether in vertical mode. Default value is `false` */
 	vertical: boolean = false
@@ -162,6 +168,7 @@ export class Slider<E = {}> extends Component<E & SliderEvents> {
 				aria-valuenow=${NumberUtils.clamp(this.value, this.min, this.max)}
 				aria-orientation=${this.vertical ? 'vertical' : null}
 				:class=${this.vertical ? 'slider-vertical' : 'slider-horizontal'}
+				:class.slider-inset=${this.inset}
 				:class.dragging=${this.dragging}
 				:tooltip=${this.renderTooltipContent, tooltipOptions}
 				@pointerdown=${this.onPointerDown}
