@@ -1,4 +1,5 @@
-import {Binding, render, RenderResultRenderer, RenderedComponentLike, Part, PartCallbackParameterMask, IN_SSR} from 'lupos.html'
+import {Binding, Part, PartCallbackParameterMask} from 'lupos'
+import {render, RenderResultRenderer, RenderedComponentLike, IN_SSR} from 'lupos.html'
 import {AnchorAligner, AnchorPosition, AnchorAlignerOptions, PopupStacker, ObjectUtils, DOMUtils, AsyncTaskQueue, Direction, parseAlignDirections} from 'ff-kit'
 import {device} from '../tools/device'
 import {Popup} from '../components/popup'

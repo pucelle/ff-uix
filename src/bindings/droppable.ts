@@ -1,5 +1,4 @@
-import {DOMEvents} from 'lupos'
-import {Binding, Part, PartCallbackParameterMask} from 'lupos.html'
+import {DOMEvents, Binding, Part, PartCallbackParameterMask} from 'lupos'
 import {GlobalDragDropRelationship} from './drag-drop-helpers/relationship'
 import {HVDirection} from 'ff-kit'
 import {DraggingProperties} from './drag-drop-helpers/types'

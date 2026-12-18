@@ -122,12 +122,13 @@ describe('tooltip auto hiding', () => {
 		expect(vi.getTimerCount()).toBe(0)
 	})
 
-	it('restarts the countdown when cleared content is restored', async () => {
+	it.each([null, ''])('restarts the countdown after restoring content cleared with %j', async empty => {
 		let binding = createTooltip()
 		binding.update('Help', {autoHideDelay: 100})
 		binding.showPopup()
 		await vi.advanceTimersByTimeAsync(50)
-		binding.update(null, {autoHideDelay: 100})
+		binding.update(empty, {autoHideDelay: 100})
+		expect(vi.getTimerCount()).toBe(0)
 		binding.update('Restored', {autoHideDelay: 100})
 		await vi.advanceTimersByTimeAsync(99)
 		expect(binding.opened).toBe(true)

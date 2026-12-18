@@ -1,4 +1,4 @@
-import {Binding, Part} from 'lupos.html'
+import {Binding, Part} from 'lupos'
 import {DraggableBase, DraggableOptions} from './draggable'
 import {DragMover} from './drag-drop-helpers/drag-mover'
 

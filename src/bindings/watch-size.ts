@@ -1,5 +1,5 @@
 import {ResizeWatcher, SizeLike} from 'ff-kit'
-import {Binding, Part, PartCallbackParameterMask} from 'lupos.html'
+import {Binding, Part, PartCallbackParameterMask} from 'lupos'
 
 
 /**

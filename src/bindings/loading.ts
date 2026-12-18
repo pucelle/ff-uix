@@ -1,4 +1,5 @@
-import {fade, TransitionResult, Binding, render, html, Part, PartCallbackParameterMask} from 'lupos.html'
+import {Binding, Part, PartCallbackParameterMask} from 'lupos'
+import {fade, TransitionResult, render, html} from 'lupos.html'
 import {Loader} from '../components/loader'
 
 

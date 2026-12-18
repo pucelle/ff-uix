@@ -1,5 +1,5 @@
-import {computed} from 'lupos'
-import {PerFrameTransitionEasingName, Component, html, RenderResult} from 'lupos.html'
+import {computed, PerFrameTransitionEasingName} from 'lupos'
+import {Component, html, RenderResult} from 'lupos.html'
 import {locateVisibleIndex, locateVisibleIndexAtOffset} from './repeat-helpers/index-locator'
 import {DirectionalOverflowAccessor} from './repeat-helpers/directional-overflow-accessor'
 import {HVDirection} from 'ff-kit'

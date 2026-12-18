@@ -1,6 +1,6 @@
-import {barrierDOMReading, effect, trackGet, UnObserved, untilBarriersComplete, UpdateQueue} from 'lupos'
+import {barrierDOMReading, effect, trackGet, UnObserved, untilBarriersComplete, UpdateQueue, PartCallbackParameterMask, PerFrameTransitionEasingName} from 'lupos'
 import {Repeat, RepeatRenderFn} from './repeat'
-import {html, IN_SSR, PartCallbackParameterMask, PerFrameTransitionEasingName} from 'lupos.html'
+import {html, IN_SSR} from 'lupos.html'
 import {PartialRenderer} from './repeat-helpers/partial-renderer'
 import {LowerIndexWithin} from '../tools'
 import {locateVisibleIndexAtOffset} from './repeat-helpers/index-locator'

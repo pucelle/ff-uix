@@ -1,6 +1,6 @@
-import {Component, css, html, RenderResult, TemplateResult, PerFrameTransitionEasingName, TransitionResult, IN_SSR, RenderResultRenderer} from 'lupos.html'
+import {Component, css, html, RenderResult, TemplateResult, TransitionResult, IN_SSR, RenderResultRenderer} from 'lupos.html'
 import {Store} from '../data'
-import {computed, DOMEvents, effect, Observed, watch} from 'lupos'
+import {computed, DOMEvents, effect, Observed, watch, PerFrameTransitionEasingName} from 'lupos'
 import {Selections, sleep, ListUtils} from 'ff-kit'
 import {ColumnWidthResizer} from './table-helpers/column-width-resizer'
 import {RemoteStore} from '../data/remote-store'

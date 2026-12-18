@@ -203,14 +203,15 @@ test('drop lists expose submenu availability and closed state', async () => {
 })
 
 test('modal and dialog labels reference their rendered titles', async () => {
-	let modal = await mount(Modal, {title: 'Preferences', toCenter() {}})
+	translations.addData('en', {close: 'Close'})
+	let modal = await mount(Modal, {title: 'Preferences'})
 	let modalPanel = modal.el.querySelector('[role="dialog"]')
 	assert.equal(modalPanel.getAttribute('aria-modal'), 'true')
+	assert.equal(modalPanel.querySelector('.modal-close').getAttribute('aria-label'), 'Close')
 	let modalTitle = modalPanel.getAttribute('aria-labelledby')
 	assert.equal(modal.el.querySelector('#' + modalTitle).textContent, 'Preferences')
 	let dialog = await mount(Dialog, {
 		options: {title: 'Confirm', message: 'Continue?'},
-		toCenter() {},
 	})
 	let panel = dialog.el.querySelector('[role="dialog"]')
 	assert.equal(panel.getAttribute('aria-modal'), 'true')
@@ -223,7 +224,6 @@ test('modal and dialog labels reference their rendered titles', async () => {
 test('dialogs with structured content omit the flattened description', async () => {
 	let dialog = await mount(Dialog, {
 		options: {title: 'Details', message: 'Review these items', list: ['First', 'Second']},
-		toCenter() {},
 	})
 	let panel = dialog.el.querySelector('[role="dialog"]')
 	assert.equal(panel.hasAttribute('aria-describedby'), false)

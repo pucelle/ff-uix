@@ -1,5 +1,5 @@
-import {Component, html, css, getCSSEasingValue} from 'lupos.html'
-import {DOMEvents, EventKeys} from 'lupos'
+import {Component, html, css} from 'lupos.html'
+import {DOMEvents, EventKeys, getCSSEasingValue} from 'lupos'
 
 
 interface SwitchEvents {

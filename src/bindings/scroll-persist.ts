@@ -1,6 +1,5 @@
 import {ScrollUtils} from 'ff-kit'
-import {UpdateQueue} from 'lupos'
-import {Binding, Part} from 'lupos.html'
+import {UpdateQueue, Binding, Part} from 'lupos'
 
 
 export interface ScrollPersistOptions {

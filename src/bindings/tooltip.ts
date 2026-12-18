@@ -71,12 +71,13 @@ export class tooltip extends popup {
 	protected autoHideTimeout: Timeout | null = null
 
 	override update(renderer: string | RenderResultRenderer | null, options: Partial<TooltipOptions> = {}) {
+		let hadContent = !!this.renderer
 		let oldAutoHideDelay = this.options.autoHideDelay
 
 		options = {...DEFAULT_TOOLTIP_OPTIONS, ...options}
 		super.update(renderer ? this.popupRenderer.bind(this, renderer) : null, options)
 
-		if (oldAutoHideDelay !== this.options.autoHideDelay) {
+		if (hadContent !== !!this.renderer || oldAutoHideDelay !== this.options.autoHideDelay) {
 			this.updateAutoHideTimeout()
 		}
 	}
@@ -93,7 +94,7 @@ export class tooltip extends popup {
 		await super.doHide(immediately)
 	}
 
-	/** Replace the countdown when the delay changes, or cancel it when disabled. */
+	/** Refresh the countdown when content appears, disappears or the delay changes. */
 	protected updateAutoHideTimeout() {
 		this.autoHideTimeout?.cancel()
 		this.autoHideTimeout = null

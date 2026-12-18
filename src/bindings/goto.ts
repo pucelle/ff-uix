@@ -1,5 +1,4 @@
-import {Binding, Part, PartCallbackParameterMask} from 'lupos.html'
-import {DOMEvents} from 'lupos'
+import {DOMEvents, Binding, Part, PartCallbackParameterMask} from 'lupos'
 import {Router} from '../components/router'
 
 

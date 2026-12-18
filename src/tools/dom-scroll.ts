@@ -1,4 +1,4 @@
-import {PerFrameTransition, PerFrameTransitionEasingName} from "lupos.html"
+import {PerFrameTransition, PerFrameTransitionEasingName} from 'lupos'
 
 
 type HVDirection = 'horizontal' | 'vertical'

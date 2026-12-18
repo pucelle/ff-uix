@@ -1,4 +1,4 @@
-import {css, html, Component, fade, RenderResultRenderer} from 'lupos.html'
+import {css, html, Component, IN_SSR, fade, RenderResultRenderer} from 'lupos.html'
 import {AnchorAligner, t, translations} from 'ff-kit'
 import {DOMEvents, EventKeys, UpdateQueue} from 'lupos'
 import {Input} from './input'
@@ -345,16 +345,24 @@ export class Dialog<E = {}> extends Component<E> {
 
 	protected override onConnected() {
 		super.onConnected()
-		DOMEvents.on(window, 'resize', this.onWindowResize, this)
 
-		UpdateQueue.untilComplete().then(() => {
-			this.toCenter()
-		})
+		if (!IN_SSR) {
+			DOMEvents.on(window, 'resize', this.onWindowResize, this)
+
+			UpdateQueue.untilComplete().then(() => {
+				if (this.connected) {
+					this.toCenter()
+				}
+			})
+		}
 	}
 
 	protected override onWillDisconnect() {
 		super.onWillDisconnect()
-		DOMEvents.off(window, 'resize', this.onWindowResize, this)
+
+		if (!IN_SSR) {
+			DOMEvents.off(window, 'resize', this.onWindowResize, this)
+		}
 	}
 
 	protected onWindowResize() {

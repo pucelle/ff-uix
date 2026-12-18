@@ -1,5 +1,5 @@
 import {Box, EventUtils, Vector} from 'ff-kit'
-import {FrameLoop} from 'lupos.html'
+import {FrameLoop} from 'lupos'
 
 
 export interface EdgeHoldTimerOptions {

@@ -1,5 +1,4 @@
-import {DOMEvents} from 'lupos'
-import {Binding, Part} from 'lupos.html'
+import {DOMEvents, Binding, Part} from 'lupos'
 
 
 /** 

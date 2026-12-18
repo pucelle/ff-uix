@@ -1,5 +1,5 @@
-import {Binding, Part, PartCallbackParameterMask, RenderResultRenderer, WebTransitionEasingName} from 'lupos.html'
-import {DOMEvents} from 'lupos'
+import {RenderResultRenderer} from 'lupos.html'
+import {DOMEvents, Binding, Part, PartCallbackParameterMask, WebTransitionEasingName} from 'lupos'
 import {GlobalDragDropRelationship} from './drag-drop-helpers/relationship'
 import {droppable} from './droppable'
 import {DragMover} from './drag-drop-helpers/drag-mover'

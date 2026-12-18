@@ -1,4 +1,4 @@
-import {css, html, Component, RenderResult, fade, RenderResultRenderer} from 'lupos.html'
+import {css, html, Component, IN_SSR, RenderResult, fade, RenderResultRenderer} from 'lupos.html'
 import {AnchorAligner, AnchorAlignerOptions, t} from 'ff-kit'
 import {DOMModifiableEvents, UpdateQueue} from 'lupos'
 import {Icon} from './icon'
@@ -329,9 +329,13 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 			DOMModifiableEvents.on(document, 'keydown', ['Escape'], this.hide, this)
 		}
 
-		UpdateQueue.untilComplete().then(() => {
-			this.align()
-		})
+		if (!IN_SSR) {
+			UpdateQueue.untilComplete().then(() => {
+				if (this.connected) {
+					this.align()
+				}
+			})
+		}
 	}
 
 	protected override onUpdated() {

@@ -1,5 +1,5 @@
 import {HVDirection} from 'ff-kit'
-import {Binding, Part, PerFrameTransitionEasingName} from 'lupos.html'
+import {Binding, Part, PerFrameTransitionEasingName} from 'lupos'
 import {DOMScroll} from '../tools'
 
 

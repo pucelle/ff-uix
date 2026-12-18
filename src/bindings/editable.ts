@@ -1,6 +1,6 @@
-import {Binding, Component, Part, render, RenderedComponentLike, RenderResultRenderer} from 'lupos.html'
+import {Component, render, RenderedComponentLike, RenderResultRenderer} from 'lupos.html'
 import {BoxOffsets, DOMUtils, PopupStacker, RectWatcher, StylePropertyName} from 'ff-kit'
-import {DOMEvents, EventKeys, UpdateQueue} from 'lupos'
+import {DOMEvents, EventKeys, UpdateQueue, Binding, Part} from 'lupos'
 import {Input} from '../components/input'
 import {Popup} from '../components/popup'
 import {Select} from '../components/select'
