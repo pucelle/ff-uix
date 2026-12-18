@@ -1,5 +1,5 @@
 import {role} from '../bindings/role'
-import {Component, css, html, on} from 'lupos.html'
+import {Component, css, html} from 'lupos.html'
 import {Icon} from './icon'
 import {IconLeft, IconRight} from '../icons'
 import {BoxOffsetKey, Coord, NumberUtils, t} from 'ff-kit'

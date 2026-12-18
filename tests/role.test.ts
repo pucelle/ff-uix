@@ -20,6 +20,22 @@ describe('role binding', () => {
 		expect(element.getAttribute('tabindex')).toBe('-1')
 	})
 
+	it('activates before an ancestor shortcut can consume Enter and unbinds on disconnect', () => {
+		let {document, Event} = parseHTML('<html><body><div></div></body></html>')
+		let element = document.querySelector('div')!
+		let binding = new role(element)
+		let click = vi.spyOn(element, 'click')
+		binding.update('button')
+		binding.afterConnectCallback()
+		document.body.addEventListener('keydown', event => event.stopImmediatePropagation())
+
+		element.dispatchEvent(Object.assign(new Event('keydown', {bubbles: true}), {key: 'Enter'}))
+		expect(click).toHaveBeenCalledOnce()
+		binding.beforeDisconnectCallback()
+		element.dispatchEvent(Object.assign(new Event('keydown', {bubbles: true}), {key: 'Enter'}))
+		expect(click).toHaveBeenCalledOnce()
+	})
+
 	it('activates custom buttons and links without intercepting nested targets', () => {
 		let {document} = parseHTML('<div role="button"><span></span></div>')
 		let element = document.querySelector('div') as unknown as HTMLElement

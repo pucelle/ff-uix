@@ -216,7 +216,7 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 				:class.cant-input=${!this.searchable}
 				:popup=${this.renderPopup, this.popupOptions}
 				:ref.binding=${this.binding}
-				@keydown=${this.onTriggerKeyDown}
+				@keydown.native=${this.onTriggerKeyDown}
 				@click=${this.onClick}
 			>
 				${this.renderDisplayOrInput()}

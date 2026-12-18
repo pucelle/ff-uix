@@ -47,9 +47,9 @@ export class role implements Binding, Part {
 		this.role = role
 	}
 
-	/** Listen for keyboard activation while connected. */
+	/** Activate the control before a document shortcut can consume Enter. */
 	afterConnectCallback() {
-		DOMEvents.on(this.el, 'keydown', this.activateAccessibleAction, this)
+		DOMEvents.on(this.el, 'keydown', this.activateAccessibleAction, this, {delegate: false})
 	}
 
 	/** Remove the keyboard listener when disconnected. */

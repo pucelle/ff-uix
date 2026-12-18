@@ -1,4 +1,4 @@
-import {PopupStacker, PopupControl, SimulatedEvents} from 'ff-kit'
+import {PopupStacker, PopupControl, GestureEvents} from 'ff-kit'
 import {DOMEvents} from 'lupos'
 import {PopupOptions} from '../popup'
 
@@ -101,7 +101,7 @@ export class PopupTriggerBinder {
 			}
 		}
 		else if (this.trigger === 'hold') {
-			SimulatedEvents.on(this.el, 'hold:start', this.triggerWithoutDelay, this, {
+			GestureEvents.on(this.el, 'hold:start', this.triggerWithoutDelay, this, {
 				becomeHoldAfterDuration: this.config.getOptions().showDelay,
 			})
 		}
@@ -125,7 +125,7 @@ export class PopupTriggerBinder {
 			DOMEvents.off(this.el, 'focus', this.triggerWithDelay, this)
 		}
 		else if (this.trigger === 'hold') {
-			SimulatedEvents.off(this.el, 'hold:start', this.triggerWithoutDelay, this)
+			GestureEvents.off(this.el, 'hold:start', this.triggerWithoutDelay, this)
 		}
 
 		this.bound &= ~BoundMask.Enter

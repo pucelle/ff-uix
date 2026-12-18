@@ -4,7 +4,7 @@ import {GlobalDragDropRelationship} from './drag-drop-helpers/relationship'
 import {droppable} from './droppable'
 import {DragMover} from './drag-drop-helpers/drag-mover'
 import {device} from '../tools/device'
-import {SimulatedEvents} from 'ff-kit'
+import {GestureEvents} from 'ff-kit'
 import {registerDraggable, unregisterDraggable} from './drag-drop-helpers/all-draggable'
 
 
@@ -97,7 +97,7 @@ export abstract class DraggableBase<T = any> implements Part {
 		}
 
 		if (device.touch) {
-			SimulatedEvents.on(this.el, 'hold:start', this.onPointerDownOrHold, this)
+			GestureEvents.on(this.el, 'hold:start', this.onPointerDownOrHold, this)
 		}
 		else {
 			DOMEvents.on(this.el, 'pointerdown', this.onPointerDownOrHold, this)
@@ -115,7 +115,7 @@ export abstract class DraggableBase<T = any> implements Part {
 		}
 
 		if (device.touch) {
-			SimulatedEvents.off(this.el, 'hold:start', this.onPointerDownOrHold, this)
+			GestureEvents.off(this.el, 'hold:start', this.onPointerDownOrHold, this)
 		}
 		else {
 			DOMEvents.off(this.el, 'pointerdown', this.onPointerDownOrHold, this)

@@ -1,5 +1,6 @@
 import {afterEach, test} from 'node:test'
 import assert from 'node:assert/strict'
+import {Event as DOMEvent} from 'linkedom'
 import {SSR} from 'lupos.html/ssr'
 import {UpdateQueue, trackGet, trackSet} from 'lupos'
 import {translations} from 'ff-kit'
@@ -27,11 +28,14 @@ let components = []
 
 
 /** Connect compiled templates in the framework's existing SSR DOM. */
-async function mount(Com, properties = {}) {
+async function mount(Com, properties = {}, attached = false) {
 	new SSR('/')
 	let component = new Com(document.createElement('div'))
 	Object.assign(component, properties)
 	components.push(component)
+	if (attached) {
+		document.body.append(component.el)
+	}
 	await component.connectManually()
 	await UpdateQueue.untilComplete()
 	return component
@@ -436,4 +440,114 @@ test('table row indices are only supplied for virtual rows', async () => {
 	assert.equal(container.querySelector('[role="row"]').getAttribute('aria-rowindex'), '1')
 	container.innerHTML = await ssr.render(table.renderRow({}, 0))
 	assert.equal(container.querySelector('[role="row"]').getAttribute('aria-rowindex'), '12')
+})
+
+
+/** Dispatch a bubbling input event through the compiled bindings and native ancestors. */
+function dispatch(target, type, properties = {}) {
+	let event = new DOMEvent(type, {bubbles: true, cancelable: true})
+	Object.assign(event, properties)
+	target.dispatchEvent(event)
+	return event
+}
+
+
+test('modal mask and close presses cannot reach document popup dismissal', async () => {
+	translations.addData('en', {close: 'Close'})
+	let modal = await mount(Modal, {}, true)
+	let received = []
+	let record = event => received.push(event.type)
+	document.addEventListener('mousedown', record)
+	document.addEventListener('click', record)
+	try {
+		let mask = modal.el.querySelector('.modal-mask')
+		dispatch(mask, 'mousedown')
+		dispatch(mask, 'click')
+		dispatch(modal.el.querySelector('.modal-close'), 'mousedown')
+		assert.deepEqual(received, [])
+
+		dispatch(modal.el.querySelector('.modal-title'), 'mousedown')
+		assert.deepEqual(received, ['mousedown'])
+	}
+	finally {
+		document.removeEventListener('mousedown', record)
+		document.removeEventListener('click', record)
+	}
+})
+
+
+test('clear controls act locally before surrounding native click handlers', async () => {
+	translations.addData('en', {clear_search: 'Clear search'})
+	for (let [Com, field, selector] of [
+		[Search, 'value', '.search-clear-icon'],
+		[Select, 'inputtedText', '.select-clear-icon'],
+	]) {
+		let control = await mount(Com, {[field]: 'query'}, true)
+		let clicks = 0
+		control.el.addEventListener('click', () => clicks++)
+		dispatch(control.el.querySelector(selector), 'click')
+		assert.equal(control[field], '')
+		assert.equal(clicks, 0)
+	}
+})
+
+
+test('tree expansion skips row clicks', async () => {
+	let list = await mount(List, {
+		data: [{value: 'parent', text: 'Parent', children: [{value: 'child', text: 'Child'}]}],
+	}, true)
+	let clicks = 0
+	list.el.addEventListener('click', () => clicks++)
+	dispatch(list.el.querySelector('.list-toggle-placeholder'), 'click')
+	assert.equal(clicks, 0)
+	assert.deepEqual(list.expanded, ['parent'])
+})
+
+
+test('list keyboard navigation stops before shortcuts only while connected to the input', async () => {
+	let list = await mount(List, {}, true)
+	let input = document.createElement('input')
+	document.body.append(input)
+	let keys = 0
+	let shortcut = () => keys++
+	document.addEventListener('keydown', shortcut)
+	try {
+		await change(list, {keyComeFrom: input})
+		dispatch(input, 'keydown', {which: 27, key: 'Escape'})
+		assert.equal(keys, 0)
+		await change(list, {keyComeFrom: null})
+		dispatch(input, 'keydown', {which: 27, key: 'Escape'})
+		assert.equal(keys, 1)
+		await change(list, {keyComeFrom: input})
+		await list.remove()
+		dispatch(input, 'keydown', {which: 27, key: 'Escape'})
+		assert.equal(keys, 2)
+
+		list.appendTo(document.body)
+		await UpdateQueue.untilComplete()
+		dispatch(input, 'keydown', {which: 27, key: 'Escape'})
+		assert.equal(keys, 2)
+	}
+	finally {
+		document.removeEventListener('keydown', shortcut)
+		input.remove()
+	}
+})
+
+
+test('select handles its keyboard activation before an ancestor shortcut', async () => {
+	let select = await mount(Select, {}, true)
+	let prevented
+	let shortcut = event => {
+		prevented = event.defaultPrevented
+		event.stopImmediatePropagation()
+	}
+	document.body.addEventListener('keydown', shortcut)
+	try {
+		dispatch(select.el, 'keydown', {which: 13, key: 'Enter'})
+		assert.equal(prevented, true)
+	}
+	finally {
+		document.body.removeEventListener('keydown', shortcut)
+	}
 })

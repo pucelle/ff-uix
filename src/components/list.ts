@@ -715,16 +715,34 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 		return expandedChanged
 	}
 
+	/** External input currently forwarding navigation to this list. */
 	protected lastKeyComeFrom: HTMLElement | null = null
 
-	/** On `keyComeFrom` property change. */
+	/** Restore the listener even when a cached list returns with the same input. */
+	protected override onConnected() {
+		super.onConnected()
+		this.onKeyComeFromChange()
+	}
+
+	/** The input may stay connected after a popup list closes. */
+	protected override onWillDisconnect() {
+		this.setKeySource(null)
+		super.onWillDisconnect()
+	}
+
+	/** Follow changes to the external input while the list is open. */
 	@effect
 	protected onKeyComeFromChange() {
 		let comeFrom = typeof this.keyComeFrom === 'function'
 			? this.keyComeFrom()
 			: this.keyComeFrom
 
-		if (!comeFrom) {
+		this.setKeySource(comeFrom)
+	}
+
+	/** Transfer both input listeners together. */
+	private setKeySource(comeFrom: HTMLElement | null) {
+		if (comeFrom === this.lastKeyComeFrom) {
 			return
 		}
 
@@ -734,7 +752,9 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 		}
 
 		if (comeFrom) {
-			DOMEvents.on(comeFrom, 'keydown', this.keyNavigateByEvent, this)
+
+			// Consume navigation at the input before document shortcuts run.
+			DOMEvents.on(comeFrom, 'keydown', this.keyNavigateByEvent, this, {delegate: false})
 			DOMEvents.on(comeFrom, 'blur', this.onKeyComeFromBlur, this)
 		}
 

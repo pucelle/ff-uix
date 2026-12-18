@@ -203,8 +203,7 @@ export class Modal<E = {}> extends Component<E & ModelEvents> {
 
 	protected renderMask() {
 
-		// Click to stop because we don't want some click-to-pop
-		// tips get closed after clicking the mask.
+		// Stop the press at the mask before document listeners dismiss unrelated popups.
 
 		return html`
 			<div class="modal-mask"
