@@ -662,8 +662,8 @@ export class popup implements Binding, Part {
 			popup.el.style.pointerEvents = this.options.pointable ? 'auto' : 'none'
 		}
 
-		// Update popup property and related transition.
-		if (popup !== this.popup) {
+		// A rapid reopen can reuse the same component after clearUsage released its trigger.
+		if (popup !== this.popup || SharedPopups.getPopupUser(popup) !== this) {
 			this.popup = popup
 			SharedPopups.setPopupUser(popup, this)
 			popup.on('will-disconnect', this.hidePopup, this)

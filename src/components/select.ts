@@ -1,11 +1,12 @@
 import {role} from '../bindings/role'
 import {fade, css, html, RenderResult, TemplateResult, CompiledTemplateResult} from 'lupos.html'
+import {AnimationFrame} from 'lupos'
 import {Dropdown} from './dropdown'
 import {ListItem, List} from './list'
 import {Popup} from './popup'
 import {Icon} from './icon'
 import {popup} from '../bindings/popup'
-import {AnchorPosition, ScrollUtils, t} from 'ff-kit'
+import {AnchorPosition, t} from 'ff-kit'
 import {IconClose, IconDown} from '../icons'
 import {DOMScroll} from '../tools'
 
@@ -186,16 +187,21 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 			this.endEditing()
 		}
 
-		// Focus and scroll to view after opened popup.
+		// Focus the search field once the trigger has updated.
 		else if (opened) {
 			await this.untilUpdated()
 			this.mayFocusInput()
-			this.scrollToViewSelectedItem()
 		}
 	}
 
+	/** Wait for alignment to set the popup's final height before scrolling. */
 	protected override onPopupWillAlign() {
 		this.syncPopupWidth()
+		AnimationFrame.requestNext(() => {
+			if (this.opened && this.listEl && !List.from(this.listEl)?.keyboardItem) {
+				this.scrollToViewSelectedItem()
+			}
+		})
 	}
 
 	/** Sync popup width with select element. */
@@ -216,7 +222,7 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 				:class.cant-input=${!this.searchable}
 				:popup=${this.renderPopup, this.popupOptions}
 				:ref.binding=${this.binding}
-				@keydown.native=${this.onTriggerKeyDown}
+				@keydown.capture=${this.onTriggerKeyDown}
 				@click=${this.onClick}
 			>
 				${this.renderDisplayOrInput()}
@@ -276,6 +282,7 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 				.triangle=${false}
 				:ref.el=${this.popupEl}
 				:transition=${fade()}
+				@keydown.native=${this.onTriggerKeyDown}
 			>
 				<List class="select-list"
 					id=${'select-list-' + this.iid}
@@ -287,7 +294,8 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 					.contentRenderer=${this.contentRenderer}
 					.selected=${this.getSelected()}
 					.multipleSelect=${this.multiple}
-					.keyComeFrom=${this.inputRef}
+					.keyComeFrom=${this.editing ? this.inputRef : this.el}
+					.navigateFromSelected
 					@select=${this.onSelected}
 				/>
 			</>
@@ -339,22 +347,42 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 		return this.contentRenderer ? this.contentRenderer(item) : item.content ?? item.text
 	}
 
+	/** Keep the open list in sync with the search text. */
 	protected getFilteredData(): ListItem<T>[] {
 		if (this.searchable && this.inputtedText) {
 			let lowerSearchWord = this.inputtedText.toLowerCase()
-			let filteredData: ListItem<T>[] = []
-
-			for (let item of this.data) {
-				let searchText = item.text?.toLowerCase()
-				if (searchText?.includes(lowerSearchWord)) {
-					filteredData.push(item)
-				}
-			}
-
-			return filteredData
+			return this.data.filter(item => item.text?.toLowerCase().includes(lowerSearchWord))
 		}
 		else {
 			return this.data
+		}
+	}
+
+	/** Capture Escape before the list consumes keys from the search input. */
+	protected override async onTriggerKeyDown(e: KeyboardEvent) {
+		// Let the list commit its highlighted option before the trigger can toggle.
+		if (e.key === 'Enter' && this.opened && this.listEl && List.from(this.listEl)?.keyboardItem) {
+			return
+		}
+
+		if (e.key !== 'Escape') {
+			super.onTriggerKeyDown(e)
+			return
+		}
+
+		if (!this.opened || e.defaultPrevented || e.isComposing) {
+			return
+		}
+
+		e.preventDefault()
+		e.stopPropagation()
+		this.opened = false
+		this.clearInputtedText()
+
+		// The trigger regains its tab stop after the search field is removed.
+		await this.untilUpdated()
+		if (this.connected && !this.opened) {
+			this.el.focus()
 		}
 	}
 
@@ -390,12 +418,11 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 		}
 	}
 	
+	/** Show the starting option whether the list or popup handles scrolling. */
 	protected scrollToViewSelectedItem() {
-		if (this.listEl) {
-			let selectedItem = this.listEl.querySelector('[class*=selected]') as HTMLElement | null
-			if (selectedItem && ScrollUtils.getSizedOverflowDirection(this.listEl) === 'vertical') {
-				DOMScroll.scrollToTop(selectedItem)
-			}
+		let selectedItem = this.listEl?.querySelector<HTMLElement>('.list-item.selected')
+		if (selectedItem) {
+			DOMScroll.scrollToView(selectedItem)
 		}
 	}
 

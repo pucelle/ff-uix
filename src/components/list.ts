@@ -1,6 +1,6 @@
 import {css, Component, html, RenderResult, RenderResultRenderer, fold, TemplateResult} from 'lupos.html'
 import {DOMEvents, EventKeys, Observed, UpdateQueue, effect, watch, PerFrameTransitionEasingName} from 'lupos'
-import {ListDataNavigator} from './list-helpers/list-data-navigator'
+import {ListItemNavigator} from './list-helpers/list-item-navigator'
 import {Icon} from './icon'
 import {tooltip, TooltipOptions} from '../bindings/tooltip'
 import {contextmenu} from '../bindings/contextmenu'
@@ -127,7 +127,7 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 				background: var(--selected-background);
 			}
 
-			&.popped{
+			&.popped, &:focus-visible{
 				background: var(--hover-background);
 			}
 
@@ -244,11 +244,11 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 	/** If provided, will start partial rendering for large list. */
 	partialRenderingScrollerSelector: string | null = null
 
-	/** 
-	 * If specified, when this element get focus,
-	 * you can use keyboard arrow keys to navigate across current list.
-	 */
-	keyComeFrom: HTMLInputElement | HTMLTextAreaElement | null | (() => HTMLInputElement | HTMLTextAreaElement | null) = null
+	/** Input or trigger that keeps focus while navigating this list. */
+	keyComeFrom: HTMLElement | null | (() => HTMLElement | null) = null
+
+	/** Start arrow navigation from the first selected option in the displayed list. */
+	navigateFromSelected: boolean = false
 
 	/** Tooltip options for list item tooltip. */
 	tooltipOptions: Partial<TooltipOptions> = {}
@@ -263,18 +263,21 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 	 */
 	autoExpanded: 'once' | 'always' | 'none' = 'none'
 
-	/** 
-	 * Selected and all parental indices by keyboard navigation.
-	 * Only the last index is the truly selected.
-	 */
-	protected readonly keyNavigator: ListDataNavigator<T> = new ListDataNavigator()
+	/** Keyboard position shared by input navigation and focused rows. */
+	protected readonly keyNavigator = new ListItemNavigator<T>()
 
 	/** For only latest expanded or collapsed can play transition. */
 	protected latestExpandedOrCollapsed: T | null = null
 
-	/** Whether watching keyboard navigation events. */
+	/** Whether arrow navigation is active on the external control. */
 	protected inKeyNavigating: boolean = false
 
+	/** The highlighted item that Enter would activate from the external control. */
+	get keyboardItem(): ListItem<T> | undefined {
+		return this.inKeyNavigating ? this.keyNavigator.current : undefined
+	}
+
+	/** Keep the navigator on the current data and expansion arrays. */
 	@effect
 	protected applyKeyNavigatorProperties() {
 		this.keyNavigator.update(this.data, this.expanded)
@@ -331,8 +334,9 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 		return this.partialRenderingScrollerSelector && items.length > 50
 	}
 
+	/** Render the same separators that keyboard navigation skips. */
 	protected renderItemOrSplitter(item: ListItem<T>, depth: number): TemplateResult {
-		if (item.value === undefined && !item.text && !item.content) {
+		if (ListItemNavigator.isSplitter(item)) {
 			return html`<div class="list-splitter" role="separator"></div>`
 		}
 		else {
@@ -749,6 +753,7 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 		if (this.lastKeyComeFrom) {
 			DOMEvents.off(this.lastKeyComeFrom, 'keydown', this.keyNavigateByEvent, this)
 			DOMEvents.off(this.lastKeyComeFrom, 'blur', this.onKeyComeFromBlur, this)
+			this.onKeyComeFromBlur()
 		}
 
 		if (comeFrom) {
@@ -761,55 +766,186 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 		this.lastKeyComeFrom = comeFrom
 	}
 
-	/** Moves arrow selected by a keyboard event. */
-	protected keyNavigateByEvent(e: KeyboardEvent) {
+	/** Follow direct row focus, including Tab and pointer navigation. */
+	protected syncFocusedItem(item: ListItem<T>) {
+		if (this.keyNavigator.current === item) {
+			return
+		}
 
-		// Prevent being captured by outer component.
-		e.stopPropagation()
-
-		let key = EventKeys.getShortcutKey(e)
-
-		// Active key navigation if not yet.
-		if (key === 'ArrowUp' || key === 'ArrowDown') {
-			this.inKeyNavigating = true
-		}
-		
-		if (key === 'ArrowUp') {
-			this.keyNavigator.moveUp()
-		}
-		else if (key === 'ArrowDown') {
-			this.keyNavigator.moveDown()
-		}
-		else if (key === 'ArrowLeft') {
-			if (this.inKeyNavigating) {
-				this.keyNavigator.moveLeft()
+		for (let {path, dir} of this.walkForItemPath()) {
+			if (path.item === item) {
+				this.keyNavigator.setPath([...dir, path])
+				return
 			}
-		}
-		else if (key === 'ArrowRight') {
-			if (this.inKeyNavigating) {
-				let item = this.keyNavigator.current
-				if (item && !this.hasExpanded(item.value!) && item.children) {
-					this.toggleExpanded(item.value!)
-					this.keyNavigator.moveRight()
-				}
-			}
-		}
-		else if (key === 'Enter') {
-			if (this.inKeyNavigating) {
-				let item = this.keyNavigator.current
-				if (item) {
-					this.onClickItem(item)
-				}
-			}
-		}
-		else if (key === 'Escape') {
-			this.inKeyNavigating = false
-			this.keyNavigator.clear()
 		}
 	}
 
-	protected onKeyComeFromBlur() {
+	/** Share key handling between an external input and a directly focused row. */
+	protected keyNavigateByEvent(e: KeyboardEvent, item?: ListItem<T>) {
+		let row = item ? e.target as HTMLElement : null
+
+		// Nested controls inside a trigger own their keyboard events.
+		if (!row && e.target !== this.lastKeyComeFrom) {
+			return
+		}
+
+		// Keep input keystrokes local even while the user is editing text.
+		if (!row) {
+			e.stopPropagation()
+		}
+
+		if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
+			return
+		}
+
+		let key = e.key || EventKeys.getShortcutKey(e)
+		if (item) {
+			this.syncFocusedItem(item)
+		}
+		else if (!this.inKeyNavigating && (key === 'ArrowUp' || key === 'ArrowDown')) {
+			this.startKeyNavigation()
+		}
+		else if (!this.inKeyNavigating && key !== 'Escape' && key !== 'Cancel') {
+			return
+		}
+
+		if (this.handleNavigationKey(key, row, e.repeat)) {
+			e.preventDefault()
+
+			if (row) {
+				e.stopPropagation()
+			}
+		}
+	}
+
+	/** Seed the starting position once so subsequent arrows follow the highlight. */
+	private startKeyNavigation() {
+		this.inKeyNavigating = true
+		if (!this.navigateFromSelected || !this.selected.length) {
+			return
+		}
+
+		let index = this.data.findIndex(item => this.hasSelected(item.value!) && !ListItemNavigator.isSplitter(item))
+		if (index >= 0) {
+			this.keyNavigator.setPath([{item: this.data[index], index}])
+		}
+	}
+
+	/** Return whether the list consumed the key. */
+	protected handleNavigationKey(key: string, row: HTMLElement | null, repeat: boolean): boolean {
+		switch (key) {
+			case 'ArrowUp':
+			case 'ArrowDown':
+			case 'Home':
+			case 'End': {
+				let next = this.keyNavigator.moveSibling(key)
+				if (next && row) {
+					this.focusSibling(row, next)
+				}
+				else if (next) {
+					this.scrollKeyboardItemToView()
+				}
+				break
+			}
+
+			case 'ArrowRight':
+				this.enterBranch(row)
+				break
+
+			case 'ArrowLeft':
+				this.leaveBranch(row)
+				break
+
+			case 'Enter': {
+				let current = this.keyNavigator.current
+				if (current && !repeat) {
+					this.activateItem(current, row)
+				}
+				break
+			}
+
+			case 'Escape':
+			case 'Cancel':
+				return this.cancelNavigation(row)
+
+			default:
+				return false
+		}
+
+		return true
+	}
+
+	/** Keep the highlight visible while focus stays on the external control. */
+	private async scrollKeyboardItemToView() {
+		await UpdateQueue.untilComplete()
+		let row = this.el.querySelector<HTMLElement>('.list-item.arrow-selected')
+		if (row && this.connected) {
+			await DOMScroll.scrollToView(row)
+		}
+	}
+
+	/** Move focus within the current level. */
+	protected focusSibling(row: HTMLElement, next: ItemPath<T>) {
+		return this.focusItemAt(row.parentElement!, row, next)
+	}
+
+	/** Render the destination if necessary before moving focus to it. */
+	protected async focusItemAt(container: HTMLElement, row: HTMLElement, next: ItemPath<T>) {
+		let repeat = container.classList.contains('list-partial-repeat')
+			? PartialRepeat.from(container)
+			: null
+
+		if (repeat && !repeat.isIndexRendered(next.index)) {
+			await repeat.toRenderItemAtIndex(next.index, 'start')
+
+			if (this.keyNavigator.current !== next.item
+				|| document.activeElement !== row && document.activeElement !== document.body
+			) {
+				return
+			}
+		}
+
+		let target = repeat
+			? repeat.getElementAtIndex(next.index)
+			: container.children[next.index] as HTMLElement
+
+		target?.focus()
+	}
+
+	/** Expand an inline branch before navigating to its first child. */
+	protected enterBranch(_row: HTMLElement | null) {
+		let item = this.keyNavigator.current
+		if (item?.children?.length && !this.hasExpanded(item.value!)) {
+			this.toggleExpanded(item.value!)
+		}
+
+		this.keyNavigator.moveRight()
+	}
+
+	/** Move back to the parent in an inline tree. */
+	protected leaveBranch(_row: HTMLElement | null) {
+		this.keyNavigator.moveLeft()
+	}
+
+	/** Preserve native click listeners on focused rows and input focus for search lists. */
+	protected activateItem(item: ListItem<T>, row: HTMLElement | null) {
+		if (row) {
+			row.click()
+		}
+		else {
+			this.onClickItem(item)
+		}
+	}
+
+	/** Clear the keyboard highlight and allow text editing again. */
+	protected cancelNavigation(_row: HTMLElement | null): boolean {
 		this.inKeyNavigating = false
 		this.keyNavigator.clear()
+		return true
+	}
+
+	/** Stop navigating when the external input loses focus. */
+	protected onKeyComeFromBlur() {
+		this.cancelNavigation(null)
 	}
 }

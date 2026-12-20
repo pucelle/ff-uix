@@ -206,6 +206,139 @@ test('drop lists expose submenu availability and closed state', async () => {
 	assert.equal(item.getAttribute('aria-expanded'), 'false')
 })
 
+test('Enter toggles a drop list submenu and clicks a focused leaf once', async () => {
+	let menu = await mount(DropList, {
+		selectable: true,
+		data: [
+			{value: 'parent', text: 'Parent', children: [{value: 'child', text: 'Child'}]},
+			{value: 'leaf', text: 'Leaf', children: []},
+		],
+	}, true)
+	let [parent, leaf] = menu.el.querySelectorAll('.list-item')
+	let enter = {which: 13, key: 'Enter'}
+	let clicked = []
+	menu.on('click-item', value => clicked.push(value))
+
+	assert.equal(parent.getAttribute('tabindex'), '0')
+	parent.focus()
+
+	assert.equal(dispatch(parent, 'keydown', enter).defaultPrevented, true)
+	assert.equal(parent.getAttribute('aria-expanded'), 'true')
+	assert.deepEqual(menu.expanded, ['parent'])
+
+	dispatch(parent, 'keydown', {...enter, repeat: true})
+	dispatch(parent.querySelector('.list-row'), 'keydown', enter)
+	assert.equal(parent.getAttribute('aria-expanded'), 'true')
+
+	dispatch(parent, 'keydown', enter)
+	assert.equal(parent.getAttribute('aria-expanded'), 'false')
+	assert.deepEqual(menu.expanded, [])
+	assert.deepEqual(menu.selected, [])
+
+	leaf.focus()
+	assert.equal(dispatch(leaf, 'keydown', enter).defaultPrevented, true)
+	dispatch(leaf, 'keydown', {...enter, repeat: true})
+	assert.deepEqual(clicked, ['leaf'])
+	assert.deepEqual(menu.selected, ['leaf'])
+	assert.equal(leaf.hasAttribute('aria-expanded'), false)
+})
+
+test('after Enter opens a submenu, Down enters its first item and Up its last', async () => {
+	let menu = await mount(DropList, {
+		selectable: true,
+		data: [
+			{value: 'parent', children: [{}, {value: 'first'}, {value: 'last'}, {}]},
+			{value: 'sibling'},
+		],
+	}, true)
+	let parent = menu.el.querySelector('.list-item')
+	parent.focus()
+
+	for (let [key, expected] of [['ArrowDown', 'first'], ['ArrowUp', 'last']]) {
+		dispatch(parent, 'keydown', {key: 'Enter'})
+		assert.equal(menu.keyNavigator.current?.value, 'parent')
+		assert.equal(dispatch(parent, 'keydown', {key}).defaultPrevented, true)
+		assert.equal(menu.keyNavigator.current?.value, expected)
+		assert.equal(parent.getAttribute('aria-expanded'), 'true')
+		assert.deepEqual(menu.selected, [])
+		dispatch(parent, 'keydown', {key: 'Escape'})
+	}
+})
+
+test('an external input navigates list levels without moving focus or taking editing keys', async () => {
+	let list = await mount(List, {
+		selectable: true,
+		data: [
+			{value: 'a', text: 'A', children: [{}, {value: 'child', text: 'Child'}]},
+			{},
+			{value: 'b', text: 'B'},
+		],
+	}, true)
+	let input = document.createElement('input')
+	document.body.append(input)
+	await change(list, {keyComeFrom: input})
+	input.focus()
+
+	let press = key => dispatch(input, 'keydown', {key})
+	let highlighted = () => list.el.querySelector('.arrow-selected .list-row')?.textContent
+	assert.equal(press('Home').defaultPrevented, false)
+	press('ArrowDown')
+	await UpdateQueue.untilComplete()
+	assert.equal(highlighted(), 'A')
+	press('End')
+	await UpdateQueue.untilComplete()
+	assert.equal(highlighted(), 'B')
+
+	press('ArrowDown')
+	press('ArrowRight')
+	await UpdateQueue.untilComplete()
+	assert.equal(highlighted(), 'Child')
+	press('ArrowLeft')
+	press('ArrowRight')
+	press('Enter')
+	assert.deepEqual(list.selected, ['child'])
+
+	press('Escape')
+	await UpdateQueue.untilComplete()
+	assert.equal(highlighted(), undefined)
+	assert.equal(press('ArrowLeft').defaultPrevented, false)
+	input.remove()
+})
+
+test('drop list navigation wraps, skips separators and closes an open branch', async () => {
+	let openings = []
+	let menu = await mount(DropList, {
+		popupOptions: {onOpenedChange: opened => openings.push(opened)},
+		data: [
+			{value: 'a', children: [{value: 'child'}]},
+			{},
+			{value: 'b'},
+			{value: 'c'},
+		],
+	}, true)
+	let rows = menu.el.querySelectorAll('.list-item')
+	let [a, b, c] = rows
+	let focused = []
+	rows.forEach((row, index) => row.addEventListener('focus', () => focused.push(index)))
+
+	b.focus()
+	assert.equal(menu.keyNavigator.current?.value, 'b')
+	focused.length = 0
+	dispatch(a, 'keydown', {key: 'ArrowDown'})
+	dispatch(b, 'keydown', {key: 'End'})
+	dispatch(c, 'keydown', {key: 'ArrowDown'})
+	dispatch(a, 'keydown', {key: 'ArrowUp'})
+	dispatch(c, 'keydown', {key: 'Home'})
+	assert.deepEqual(focused, [1, 2, 0, 2, 0])
+
+	dispatch(a, 'keydown', {key: 'ArrowRight'})
+	assert.deepEqual(menu.expanded, ['a'])
+	assert.equal(menu.keyNavigator.current?.value, 'child')
+	assert.equal(dispatch(a, 'keydown', {key: 'Escape'}).defaultPrevented, true)
+	assert.deepEqual(menu.expanded, [])
+	assert.deepEqual(openings, [true, false])
+})
+
 test('modal and dialog labels reference their rendered titles', async () => {
 	translations.addData('en', {close: 'Close'})
 	let modal = await mount(Modal, {title: 'Preferences'})
@@ -531,6 +664,103 @@ test('list keyboard navigation stops before shortcuts only while connected to th
 	finally {
 		document.removeEventListener('keydown', shortcut)
 		input.remove()
+	}
+})
+
+
+test('a non-searchable select navigates from its trigger and commits only on Enter', async t => {
+	t.mock.method(popup.prototype, 'alignPopup', () => {})
+	let select = await mount(Select, {
+		data: [{value: 'a', text: 'Apple'}, {}, {value: 'b', text: 'Berry'}],
+	}, true)
+	let changes = []
+	select.on('change', value => changes.push(value))
+	let press = key => dispatch(select.el, 'keydown', {key})
+	let highlighted = () => select.listEl?.querySelector('.arrow-selected .list-row')?.textContent
+
+	select.el.focus()
+	press('Enter')
+	await UpdateQueue.untilComplete()
+	assert.equal(select.opened, true)
+	assert.equal(press('ArrowDown').defaultPrevented, true)
+	await UpdateQueue.untilComplete()
+	assert.equal(highlighted(), 'Apple')
+	press('ArrowUp')
+	await UpdateQueue.untilComplete()
+	assert.equal(highlighted(), 'Berry')
+	assert.equal(select.value, null)
+	assert.deepEqual(changes, [])
+
+	press('Enter')
+	assert.equal(select.value, 'b')
+	assert.deepEqual(changes, ['b'])
+	assert.equal(select.opened, false)
+	assert.equal(press('ArrowDown').defaultPrevented, false)
+})
+
+
+test('select starts each navigation from the current value and skips separators', async t => {
+	t.mock.method(popup.prototype, 'alignPopup', () => {})
+	let select = await mount(Select, {
+		data: [
+			{value: 'a', text: 'Apple'},
+			{},
+			{value: 'b', text: 'Berry'},
+			{value: 'c', text: 'Cherry'},
+			{value: 'd', text: 'Date'},
+		],
+		value: 'b',
+	}, true)
+	let press = key => dispatch(select.el, 'keydown', {key})
+	let highlighted = () => select.listEl.querySelector('.arrow-selected .list-row')?.textContent
+
+	press('Enter')
+	await UpdateQueue.untilComplete()
+	press('ArrowDown')
+	await UpdateQueue.untilComplete()
+	assert.equal(highlighted(), 'Cherry')
+	assert.equal(select.value, 'b')
+	press('ArrowDown')
+	await UpdateQueue.untilComplete()
+	assert.equal(highlighted(), 'Date')
+	press('Escape')
+	await UpdateQueue.untilComplete()
+
+	press('Enter')
+	await UpdateQueue.untilComplete()
+	press('ArrowUp')
+	await UpdateQueue.untilComplete()
+	assert.equal(highlighted(), 'Apple')
+	press('Enter')
+	assert.equal(select.value, 'a')
+})
+
+
+test('Escape dismisses an open select from the trigger or search field without changing the value', async () => {
+	for (let searchable of [false, true]) {
+		let select = await mount(Select, {
+			data: [{value: 'a', text: 'Apple'}],
+			value: 'a',
+			searchable,
+			editing: searchable,
+			inputtedText: searchable ? 'ap' : '',
+		}, true)
+		let target = select.el.querySelector('input') ?? select.el
+		let changes = 0
+		select.on('change', () => changes++)
+
+		select.opened = true
+		assert.equal(dispatch(target, 'keydown', {key: 'Escape', isComposing: true}).defaultPrevented, false)
+		assert.equal(select.opened, true)
+		assert.equal(dispatch(target, 'keydown', {key: 'Escape'}).defaultPrevented, true)
+		assert.equal(select.opened, false)
+		await UpdateQueue.untilComplete()
+
+		assert.equal(select.value, 'a')
+		assert.equal(changes, 0)
+		assert.equal(select.el.querySelector('.select-clear-icon'), null)
+		assert.equal(select.el.getAttribute('aria-expanded'), 'false')
+		assert.equal(dispatch(select.el, 'keydown', {key: 'Escape'}).defaultPrevented, false)
 	}
 })
 
