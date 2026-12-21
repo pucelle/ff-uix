@@ -40,6 +40,29 @@ function createRenderer() {
 }
 
 
+describe('PartialRenderer viewport', () => {
+	it('checks coverage when an initially empty viewport grows around the first rows', async () => {
+		let {renderer, doa} = createRenderer()
+		let willUpdate = vi.fn()
+		Object.assign(renderer.context, {willUpdate})
+		let size = vi.spyOn(doa, 'getClientSize').mockReturnValue(0)
+
+		await renderer['readScrollerSize']()
+		renderer.endIndex = 2
+		size.mockReturnValue(150)
+		await renderer['readScrollerSize']()
+
+		expect(renderer['needToCheckCoverage']).toBe(true)
+		expect(willUpdate).toHaveBeenCalledOnce()
+
+		await renderer['readScrollerSize']()
+		size.mockReturnValue(100)
+		await renderer['readScrollerSize']()
+		expect(willUpdate).toHaveBeenCalledOnce()
+	})
+})
+
+
 describe('PartialRenderer spacers', () => {
 	it('clears the leading spacer when a replacement list starts at its first row', async () => {
 		let {renderer, front} = createRenderer()

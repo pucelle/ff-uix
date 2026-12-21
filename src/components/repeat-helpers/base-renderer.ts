@@ -288,8 +288,15 @@ export abstract class RendererBase {
 
 	/** Read new scroller size. */
 	protected async readScrollerSize() {
+		let previousSize = this.measurement.scrollerSize
+		
 		await this.measurement.readScrollerSize()
 		this.readScrollerSizePromise = null
+
+		// A popup can grow from zero height after its first rows are rendered.
+		if (this.connected && this.endIndex > this.startIndex && this.measurement.scrollerSize > previousSize) {
+			this.willCheckCoverage()
+		}
 	}
 
 	/** 

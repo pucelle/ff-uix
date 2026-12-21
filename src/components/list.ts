@@ -5,10 +5,11 @@ import {Icon} from './icon'
 import {tooltip, TooltipOptions} from '../bindings/tooltip'
 import {contextmenu} from '../bindings/contextmenu'
 import {PopupOptions} from '../bindings/popup'
+import {scrollTo, ScrollToOptions} from '../bindings/scroll-to'
 import {IconChecked, IconTriangleRight} from '../icons'
 import {DOMScroll} from '../tools'
 import {PartialRepeat} from './partial-repeat'
-import {CSSUtils} from 'ff-kit'
+import {CSSUtils, ScrollUtils} from 'ff-kit'
 
 
 /** List item and index. */
@@ -250,6 +251,9 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 	/** Start arrow navigation from the first selected option in the displayed list. */
 	navigateFromSelected: boolean = false
 
+	/** Reveal the first selection when the list opens. */
+	autoScrollSelected: boolean = false
+
 	/** Tooltip options for list item tooltip. */
 	tooltipOptions: Partial<TooltipOptions> = {}
 
@@ -301,6 +305,7 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 	protected override render() {
 		return html`
 			<template class="list" role=${this.listRole}
+				?:scrollTo=${this.autoScrollSelected, this.getSelectionScrollOptions(this.data)}
 				aria-multiselectable=${this.selectable && this.multipleSelect && this.listRole !== 'list' ? 'true' : null}
 			>
 				${this.renderItems(this.data, 0)}
@@ -308,7 +313,12 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 		`
 	}
 
-	protected renderItems(items: ListItem<T>[], depth: number): TemplateResult {
+	/** A popup level can have its own scroller outside the root list. */
+	protected renderItems(
+		items: ListItem<T>[],
+		depth: number,
+		scroller = this.partialRenderingScrollerSelector
+	): TemplateResult {
 		if (this.shouldRenderPartialRepeat(items)) {
 			return html`
 				<PartialRepeat class="list-partial-repeat"
@@ -316,7 +326,7 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 					.renderFn=${(item: ListItem<T>) => this.renderItemOrSplitter(item, depth)}
 					.overflowDirection="vertical"
 					.guessedItemSize=${25}
-					.scrollerSelector=${this.partialRenderingScrollerSelector}
+					.scrollerSelector=${scroller}
 					.measureItemSizes
 				/>
 			`
@@ -637,21 +647,9 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 		return this.ensureEachItemPathRendered(this.el, 0, itemPaths)
 	}
 
+	/** Render each ancestor before looking for its child list. */
 	private async ensureEachItemPathRendered(el: HTMLElement, depth: number, itemPaths: ItemPath<T>[]): Promise<boolean> {
-		let {index} = itemPaths[depth]
-		let childItemContainer: HTMLElement | null = null
-
-		let partialRepeatEl = el.querySelector(`:scope > .list-partial-repeat`)
-		if (partialRepeatEl) {
-			let partialRepeat = PartialRepeat.from(partialRepeatEl)
-			if (partialRepeat) {
-				await partialRepeat.toRenderItemAtIndex(index, 'start')
-				childItemContainer = partialRepeat.getElementAtIndex(index) ?? null
-			}
-		}
-		else {
-			childItemContainer = el.children[index] as HTMLElement | null
-		}
+		let childItemContainer = await this.getRenderedItemAt(el, itemPaths[depth].index)
 
 		if (depth === itemPaths.length - 1) {
 			return true
@@ -663,6 +661,69 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 		}
 
 		return this.ensureEachItemPathRendered(childSubsection, depth + 1, itemPaths)
+	}
+
+	/** Reveal the selected row or its ancestor without opening another level. */
+	protected getSelectionScrollOptions(items: ListItem<T>[]): ScrollToOptions {
+		return {
+			where: 'view',
+			target: el => this.getSelectionScrollTarget(el, items),
+		}
+	}
+
+	/** Keep keyboard navigation in control if it started while the popup was opening. */
+	private async getSelectionScrollTarget(el: HTMLElement, items: ListItem<T>[]) {
+		if (!this.selected.length || this.hasNavigationFocus(el)) {
+			return null
+		}
+
+		let container = el === this.el
+			? el
+			: el.querySelector('.list-partial-repeat, .list-item')?.parentElement
+
+		if (!container) {
+			return null
+		}
+
+		// Mounting a short inline list must not move the page.
+		let wrapper = ScrollUtils.findClosestSizedScrollWrapper(container)?.wrapper
+		if (wrapper && wrapper === document.scrollingElement) {
+			return null
+		}
+
+		for (let {path, dir} of this.walkItemsForItemPath(items, [])) {
+			if (!ListItemNavigator.isSplitter(path.item) && this.hasSelected(path.item.value!)) {
+				let row = await this.getRenderedItemAt(container, (dir[0] ?? path).index, true)
+				if (this.hasNavigationFocus(el)) {
+					return null
+				}
+
+				return row?.querySelector<HTMLElement>(':scope > .list-item') ?? row
+			}
+		}
+
+		return null
+	}
+
+	/** Navigation can be controlled by a focused row or an external input. */
+	private hasNavigationFocus(el: HTMLElement): boolean {
+		let active = document.activeElement
+		return !!this.keyboardItem || !!active && active !== el && el.contains(active)
+	}
+
+	/** Resolve an index in either a regular list or a partial repeat. */
+	private async getRenderedItemAt(el: HTMLElement, index: number, opening = false): Promise<HTMLElement | null> {
+		let repeat = el.querySelector(':scope > .list-partial-repeat')
+		if (repeat) {
+			let partialRepeat = PartialRepeat.from(repeat)
+
+			// A new popup should not preserve the range from its previous use.
+			await partialRepeat?.toRenderItemAtIndex(index, 'start', !opening)
+			return partialRepeat?.getElementAtIndex(index) ?? null
+		}
+		else {
+			return el.children.item(index) as HTMLElement | null
+		}
 	}
 
 	/** Walk for item and path. */
@@ -780,9 +841,9 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 		}
 	}
 
-	/** Share key handling between an external input and a directly focused row. */
-	protected keyNavigateByEvent(e: KeyboardEvent, item?: ListItem<T>) {
-		let row = item ? e.target as HTMLElement : null
+	/** Share key handling between an external input, a focused row and an open submenu. */
+	protected keyNavigateByEvent(e: KeyboardEvent, item?: ListItem<T>, trigger?: HTMLElement) {
+		let row = item ? trigger ?? e.target as HTMLElement : null
 
 		// Nested controls inside a trigger own their keyboard events.
 		if (!row && e.target !== this.lastKeyComeFrom) {
@@ -794,9 +855,12 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 			e.stopPropagation()
 		}
 
-		if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
+		if (!this.canNavigateByEvent(e)) {
 			return
 		}
+
+		// Only take focus from the page when an open submenu receives a navigation key.
+		trigger?.focus({preventScroll: true})
 
 		let key = e.key || EventKeys.getShortcutKey(e)
 		if (item) {
@@ -816,6 +880,11 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 				e.stopPropagation()
 			}
 		}
+	}
+
+	/** Leave modified shortcuts, composition and handled keys to their owners. */
+	protected canNavigateByEvent(e: KeyboardEvent): boolean {
+		return !e.defaultPrevented && !e.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
 	}
 
 	/** Seed the starting position once so subsequent arrows follow the highlight. */
@@ -890,7 +959,7 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 	}
 
 	/** Render the destination if necessary before moving focus to it. */
-	protected async focusItemAt(container: HTMLElement, row: HTMLElement, next: ItemPath<T>) {
+	protected async focusItemAt(container: HTMLElement, previousFocus: Element | null, next: ItemPath<T>) {
 		let repeat = container.classList.contains('list-partial-repeat')
 			? PartialRepeat.from(container)
 			: null
@@ -899,7 +968,7 @@ export class List<T = any, E = {}> extends Component<E & ListEvents> {
 			await repeat.toRenderItemAtIndex(next.index, 'start')
 
 			if (this.keyNavigator.current !== next.item
-				|| document.activeElement !== row && document.activeElement !== document.body
+				|| document.activeElement !== previousFocus && document.activeElement !== document.body
 			) {
 				return
 			}

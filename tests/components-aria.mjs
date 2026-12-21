@@ -15,10 +15,13 @@ import {Search} from '../out/components/search.js'
 import {Select} from '../out/components/select.js'
 import {List} from '../out/components/list.js'
 import {DropList} from '../out/components/drop-list.js'
+import {PartialRepeat} from '../out/components/partial-repeat.js'
+import {Popup} from '../out/components/popup.js'
 import {Modal} from '../out/components/modal.js'
 import {Dialog} from '../out/components/dialog.js'
 import {Loader} from '../out/components/loader.js'
 import {popup} from '../out/bindings/popup.js'
+import {scrollTo} from '../out/bindings/scroll-to.js'
 import {tooltip} from '../out/bindings/tooltip.js'
 import {Dropdown} from '../out/components/dropdown.js'
 import {Table} from '../out/components/table.js'
@@ -206,6 +209,75 @@ test('drop lists expose submenu availability and closed state', async () => {
 	assert.equal(item.getAttribute('aria-expanded'), 'false')
 })
 
+test('drop lists reveal the first selected branch at each level without expanding it', async t => {
+	t.mock.method(popup.prototype, 'alignPopup', () => {})
+	let connected = t.mock.method(scrollTo.prototype, 'afterConnectCallback')
+	let children = [{value: 1}, {}, {value: 0}, {value: 2}]
+	let menu = await mount(DropList, {
+		data: [{value: 'other'}, {}, {value: 'parent', children}, {value: 'last'}],
+		selected: ['last', 2, 0],
+		multipleSelect: true,
+	}, true)
+	let parent = menu.el.querySelector('[aria-haspopup="menu"]')
+	let root = connected.mock.calls[0].this
+
+	assert.equal(await root.options.target(root.el), parent)
+	assert.deepEqual(menu.expanded, [])
+
+	dispatch(parent, 'keydown', {key: 'Enter'})
+	await UpdateQueue.untilComplete()
+	let submenu = connected.mock.calls[1].this
+	assert.equal(await submenu.options.target(submenu.el), submenu.el.querySelectorAll('.list-item')[1])
+
+	await change(menu, {selected: ['last']})
+	assert.equal(await submenu.options.target(submenu.el), null)
+	dispatch(parent, 'keydown', {key: 'Escape'})
+})
+
+test('virtual submenus use the inner popup scroller after slot placement', async t => {
+	t.mock.method(popup.prototype, 'alignPopup', () => {})
+	let onConnected = PartialRepeat.prototype.onConnected
+	let scrollers = new Map()
+	t.mock.method(PartialRepeat.prototype, 'onConnected', function () {
+		scrollers.set(this, this.el.closest('.popup-inner'))
+		onConnected.call(this)
+	})
+
+	let menu = await mount(DropList, {
+		partialRenderingScrollerSelector: '.drop-list',
+		data: [{value: 'parent', children: Array.from({length: 80}, (_, value) => ({value}))}],
+	}, true)
+	let parent = menu.el.querySelector('.list-item')
+
+	dispatch(parent, 'keydown', {key: 'Enter'})
+	await UpdateQueue.untilComplete()
+	let inner = document.querySelector('.drop-list-subsection > .popup-inner')
+	let repeat = PartialRepeat.from(inner.querySelector('.list-partial-repeat'))
+	assert.equal(scrollers.get(repeat), inner)
+	assert.equal(repeat.renderer.scroller, inner)
+	assert.equal(repeat.renderer.dataCount, 80)
+	assert.ok(repeat.el.querySelector('.list-item'))
+	dispatch(parent, 'keydown', {key: 'Escape'})
+})
+
+test('select reveals its current option until keyboard navigation takes over', async t => {
+	t.mock.method(popup.prototype, 'alignPopup', () => {})
+	let connected = t.mock.method(scrollTo.prototype, 'afterConnectCallback')
+	let select = await mount(Select, {
+		data: [{value: 'first', text: 'First'}, {value: 'second', text: 'Second'}],
+		value: 'second',
+	}, true)
+
+	dispatch(select.el, 'keydown', {key: 'Enter'})
+	await UpdateQueue.untilComplete()
+	let list = connected.mock.calls[0].this
+	assert.equal(await list.options.target(list.el), select.listEl.querySelector('.list-item.selected'))
+
+	dispatch(select.el, 'keydown', {key: 'ArrowDown'})
+	assert.equal(await list.options.target(list.el), null)
+	dispatch(select.el, 'keydown', {key: 'Escape'})
+})
+
 test('Enter toggles a drop list submenu and clicks a focused leaf once', async () => {
 	let menu = await mount(DropList, {
 		selectable: true,
@@ -262,6 +334,72 @@ test('after Enter opens a submenu, Down enters its first item and Up its last', 
 		assert.equal(parent.getAttribute('aria-expanded'), 'true')
 		assert.deepEqual(menu.selected, [])
 		dispatch(parent, 'keydown', {key: 'Escape'})
+	}
+})
+
+test('root drop lists accept keys from the page or popup trigger only while connected', async t => {
+	let host = await mount(Popup, {triangle: false}, true)
+	let trigger = document.createElement('button')
+	let input = document.createElement('input')
+	document.body.append(trigger, input)
+	t.mock.method(host, 'getTriggerElement', () => trigger)
+	let close = t.mock.method(host, 'close', () => {})
+	let restore = t.mock.method(trigger, 'focus', () => {})
+
+	let menu = new DropList(document.createElement('div'))
+	menu.data = [{}, {value: 'first'}, {}, {value: 'last'}, {}]
+	host.el.querySelector('.popup-inner').append(menu.el)
+	components.push(menu)
+	await menu.connectManually()
+	await UpdateQueue.untilComplete()
+
+	let [first, last] = menu.el.querySelectorAll('.list-item')
+	let focusFirst = t.mock.method(first, 'focus', () => {})
+	let focusLast = t.mock.method(last, 'focus', () => {})
+	let down = {key: 'ArrowDown'}
+	assert.equal(dispatch(input, 'keydown', down).defaultPrevented, false)
+	assert.equal(dispatch(trigger, 'keydown', {...down, ctrlKey: true}).defaultPrevented, false)
+	assert.equal(dispatch(document.body, 'keydown', down).defaultPrevented, true)
+	assert.equal(focusFirst.mock.callCount(), 1)
+	assert.equal(dispatch(trigger, 'keydown', {key: 'ArrowUp'}).defaultPrevented, true)
+	assert.equal(focusLast.mock.callCount(), 1)
+	assert.equal(dispatch(host.el, 'keydown', {key: 'Escape'}).defaultPrevented, true)
+	assert.equal(close.mock.callCount(), 1)
+	assert.equal(restore.mock.callCount(), 1)
+
+	await menu.remove(false)
+	assert.equal(dispatch(trigger, 'keydown', down).defaultPrevented, false)
+	assert.equal(dispatch(document.body, 'keydown', down).defaultPrevented, false)
+})
+
+test('hover and click submenus accept arrows without taking input keys or leaving listeners behind', async t => {
+	t.mock.method(popup.prototype, 'alignPopup', () => {})
+
+	for (let trigger of ['hover', 'click']) {
+		let menu = await mount(DropList, {
+			popupOptions: {trigger, showDelay: 0},
+			data: [{value: 'parent', children: [{}, {value: 'first'}, {value: 'last'}, {}]}],
+		}, true)
+		let parent = menu.el.querySelector('.list-item')
+		let input = document.createElement('input')
+		document.body.append(input)
+
+		for (let [key, expected] of [['ArrowDown', 'first'], ['ArrowUp', 'last'], ['ArrowRight', 'first']]) {
+			dispatch(parent, trigger === 'hover' ? 'pointerenter' : 'click', {pointerType: 'mouse'})
+			await new Promise(resolve => setTimeout(resolve, 0))
+			await UpdateQueue.untilComplete()
+			assert.equal(parent.getAttribute('aria-expanded'), 'true')
+			assert.equal(dispatch(input, 'keydown', {key}).defaultPrevented, false)
+			assert.equal(dispatch(document.body, 'keydown', {key, ctrlKey: true}).defaultPrevented, false)
+			assert.equal(dispatch(document.body, 'keydown', {key}).defaultPrevented, true)
+			assert.equal(menu.keyNavigator.current?.value, expected)
+
+			assert.equal(dispatch(document.body, 'keydown', {key: 'Escape'}).defaultPrevented, true)
+			assert.equal(parent.getAttribute('aria-expanded'), 'false')
+			assert.equal(dispatch(document.body, 'keydown', {key}).defaultPrevented, false)
+		}
+
+		input.remove()
 	}
 })
 

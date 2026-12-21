@@ -215,9 +215,9 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 		this.fire('measured')
 	}
 
+	/** Initialize the renderer before the repeat's effects apply data and sizes. */
 	protected override onConnected(this: PartialRepeat<any, {}>) {
 		super.onConnected()
-
 		this.initSpacers()
 		this.initRenderer()
 		this.renderer.connect()
@@ -282,8 +282,6 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 			this.spacers?.[0] ?? null,
 			this.spacers?.[1] ?? null
 		)
-
-		this.renderer
 	}
 
 	/** Check whether item at specified index is rendered. */
@@ -347,8 +345,13 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 		return super.scrollIndexToStart(index - this.startIndex, gap, duration, easing)
 	}
 
-	/** To ensure item at index get rendered. */
-	async toRenderItemAtIndex(this: PartialRepeat, index: number, alignDirection: 'start' | 'end') {
+	/** Render the requested index, optionally keeping the current visible range. */
+	async toRenderItemAtIndex(
+		this: PartialRepeat,
+		index: number,
+		alignDirection: 'start' | 'end',
+		tryPersistContinuous = true
+	) {
 		if (this.isIndexRendered(index)) {
 			return
 		}
@@ -363,7 +366,7 @@ export class PartialRepeat<T = any, E = {}> extends Repeat<T, E & PartialRepeatE
 			endIndex = index + 1
 		}
 
-		this.renderer.setRenderIndices(alignDirection, startIndex, endIndex, true)
+		this.renderer.setRenderIndices(alignDirection, startIndex, endIndex, tryPersistContinuous)
 		this.willUpdate()
 
 		// Wait update complete.

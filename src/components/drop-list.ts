@@ -1,4 +1,6 @@
 import {css, html, fade} from 'lupos.html'
+import {DOMEvents} from 'lupos'
+import {PopupStacker} from 'ff-kit'
 import {ItemPath, List, ListItem} from './list'
 import {popup, PopupOptions} from '../bindings/popup'
 import {Popup} from './popup'
@@ -6,10 +8,22 @@ import {Icon} from './icon'
 import {IconRight} from '../icons'
 import {tooltip} from '../bindings/tooltip'
 import {contextmenu} from '../bindings/contextmenu'
+import {scrollTo} from '../bindings/scroll-to'
 
 
 /** Submenu bindings follow their trigger elements, including rows rendered in a popup. */
 const SUBMENUS = new WeakMap<HTMLElement, submenu>()
+
+/** Only the most recently opened level should receive unclaimed keys. */
+const OPEN_MENUS: {el: HTMLElement, onKeyDown: (e: KeyboardEvent) => void}[] = []
+
+
+/** Forward keyboard entry to the same item handler as a focused trigger. */
+interface SubmenuOptions extends PopupOptions {
+
+	/** Handle an arrow or dismissal key when the trigger does not have focus. */
+	onNavigate: (e: KeyboardEvent, row: HTMLElement) => void
+}
 
 
 /** `<DropList>` renders sub list as popup content. */
@@ -19,7 +33,6 @@ export class DropList<T> extends List<T> {
 		.drop-list{
 			border-bottom: none;
 			padding: 0.5em 0;
-			overflow-y: auto;
 
 			.list-item{
 				padding-inline: 0.8em;
@@ -48,9 +61,63 @@ export class DropList<T> extends List<T> {
 	/** Tooltip options for list item popped-up drop. */
 	popupOptions: Partial<PopupOptions> = {}
 
+	/** Reveal the current selection at each level as it opens. */
+	override autoScrollSelected = true
+
+	/** A popup list can accept keys before any of its rows has focus. */
+	protected override onConnected() {
+		super.onConnected()
+
+		let host = Popup.fromClosest(this.el)
+		if (host) {
+			registerMenu(this.el, e => this.onRootKeyDown(e, host))
+		}
+	}
+
+	/** Release keyboard entry when a popup closes, including cached popups. */
+	protected override onWillDisconnect() {
+		unregisterMenu(this.el)
+		super.onWillDisconnect()
+	}
+
+	/** Start at the appropriate edge each time focus enters from outside the list. */
+	private onRootKeyDown(e: KeyboardEvent, host: Popup) {
+		let trigger = host.getTriggerElement()
+		if (!trigger || this.lastKeyComeFrom || !this.canNavigateByEvent(e)) {
+			return
+		}
+
+		if (e.target !== trigger && e.target !== this.el && !isMenuBackground(e.target, host)) {
+			return
+		}
+
+		let key = e.key
+		if (key === 'Escape' || key === 'Cancel') {
+			this.cancelNavigation(this.el)
+		}
+		else if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
+			this.keyNavigator.clear()
+			let next = this.keyNavigator.moveSibling(key)
+			if (!next) {
+				return
+			}
+
+			let container = this.el.querySelector<HTMLElement>(':scope > .list-partial-repeat') ?? this.el
+			this.focusItemAt(container, document.activeElement, next)
+		}
+		else {
+			return
+		}
+
+		e.preventDefault()
+		e.stopPropagation()
+	}
+
 	protected override render() {
 		return html`
-			<template class="list drop-list" role="menu">
+			<template class="list drop-list" role="menu"
+				?:scrollTo=${this.autoScrollSelected, this.getSelectionScrollOptions(this.data)}
+			>
 				${this.renderItems(this.data, 0)}
 			</template>
 		`
@@ -82,11 +149,12 @@ export class DropList<T> extends List<T> {
 						gaps: -1,
 						...this.popupOptions,
 						ariaExpanded: true,
+						onNavigate: (e, row) => this.keyNavigateByEvent(e, item, row),
 						onOpenedChange: (opened: boolean) => {
 							this.onPopupOpenedChange(item, opened)
 							this.popupOptions.onOpenedChange?.(opened)
 						},
-					} as Partial<PopupOptions>
+					} as Partial<SubmenuOptions>
 				}
 				@focus.self=${() => this.syncFocusedItem(item)}
 				@keydown.native.self=${(e: KeyboardEvent) => this.keyNavigateByEvent(e, item)}
@@ -109,10 +177,11 @@ export class DropList<T> extends List<T> {
 		return html`
 			<Popup class="drop-list-subsection ${this.subsectionClassName}"
 				role="menu"
+				?:scrollTo=${this.autoScrollSelected, this.getSelectionScrollOptions(children)}
 				:transition=${fade()}
 				.triangle=${false}
 			>
-				${this.renderItems(children, depth + 1)}
+				${this.renderItems(children, depth + 1, '.popup-inner')}
 			</Popup>
 		`
 	}
@@ -132,7 +201,7 @@ export class DropList<T> extends List<T> {
 		`
 	}
 
-	/** Enter leaves focus on the parent until an arrow chooses a submenu item. */
+	/** Enter an open submenu from either edge regardless of how it opened. */
 	protected override handleNavigationKey(key: string, row: HTMLElement | null, repeat: boolean): boolean {
 		if (row && (key === 'ArrowDown' || key === 'ArrowUp') && SUBMENUS.get(row)?.opened) {
 			this.enterBranch(row, key === 'ArrowUp' ? 'last' : 'first')
@@ -235,6 +304,9 @@ export class DropList<T> extends List<T> {
 /** A submenu can open in place or move focus into the newly rendered content. */
 class submenu extends popup {
 
+	/** Navigation belongs to the list that rendered this trigger. */
+	protected declare options: SubmenuOptions
+
 	/** An arrow key may arrive before the popup has finished rendering. */
 	private pendingFocus: ((container: HTMLElement) => void) | null = null
 
@@ -253,6 +325,51 @@ class submenu extends popup {
 	/** Enter toggles the popup while keeping focus on the parent. */
 	toggle() {
 		this.onToggleShowHide()
+	}
+
+	/** Listen only while a submenu is open, without moving focus on hover. */
+	protected override doShow() {
+		registerMenu(this.el, e => this.onSubmenuKeyDown(e))
+		return super.doShow()
+	}
+
+	/** Let focused controls and rows inside the active menu handle their own keys. */
+	private onSubmenuKeyDown(e: KeyboardEvent) {
+		switch (e.key) {
+			case 'ArrowDown':
+			case 'ArrowUp':
+			case 'ArrowRight':
+			case 'ArrowLeft':
+			case 'Escape':
+			case 'Cancel':
+				if (this.canEnterFrom(e.target)) {
+					this.options.onNavigate(e, this.el)
+				}
+				break
+		}
+	}
+
+	/** Hover can leave focus on a sibling or an ancestor in the same menu chain. */
+	private canEnterFrom(target: EventTarget | null): boolean {
+		if (target === this.el) {
+			return false
+		}
+
+		if (isMenuBackground(target, this.popup)) {
+			return true
+		}
+
+		if (!(target instanceof Element)) {
+			return false
+		}
+
+		if (target.matches('.list-item') && target.parentElement) {
+			return PopupStacker.hasContainedOrPopped(target.parentElement, this.el)
+		}
+
+		// Clicking the root trigger can leave it focused while hover opens deeper levels.
+		return (!target.contains(this.el) || target.matches('.popup'))
+			&& PopupStacker.hasContainedOrPopped(target, this.el)
 	}
 
 	/** Enter an open submenu or wait for its pending render. */
@@ -287,6 +404,50 @@ class submenu extends popup {
 	/** Cancel any focus request if the popup closes before rendering. */
 	protected override doHide(immediately: boolean) {
 		this.pendingFocus = null
+		unregisterMenu(this.el)
+		
 		return super.doHide(immediately)
+	}
+}
+
+
+/** Share a single document listener across root popups and their submenus. */
+function registerMenu(el: HTMLElement, onKeyDown: (e: KeyboardEvent) => void) {
+	if (!OPEN_MENUS.length) {
+		DOMEvents.on(document, 'keydown', onDocumentKeyDown, null, {capture: true})
+	}
+
+	OPEN_MENUS.push({el, onKeyDown})
+}
+
+
+/** Keep text entry and other controls independent of menu navigation. */
+function onDocumentKeyDown(e: KeyboardEvent) {
+	let target = e.target
+	if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) {
+		return
+	}
+
+	OPEN_MENUS.at(-1)?.onKeyDown(e)
+}
+
+
+/** Hover can leave focus on the page, while a click may focus the popup itself. */
+function isMenuBackground(target: EventTarget | null, host: Popup | null): boolean {
+	return target === document || target === document.body || target === document.documentElement || target === host?.el
+}
+
+
+/** Restore the previous level or stop listening when the last popup closes. */
+function unregisterMenu(el: HTMLElement) {
+	let index = OPEN_MENUS.findIndex(menu => menu.el === el)
+	if (index < 0) {
+		return
+	}
+
+	OPEN_MENUS.splice(index, 1)
+
+	if (!OPEN_MENUS.length) {
+		DOMEvents.off(document, 'keydown', onDocumentKeyDown, null, true)
 	}
 }

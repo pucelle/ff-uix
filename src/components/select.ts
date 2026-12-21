@@ -1,6 +1,5 @@
 import {role} from '../bindings/role'
 import {fade, css, html, RenderResult, TemplateResult, CompiledTemplateResult} from 'lupos.html'
-import {AnimationFrame} from 'lupos'
 import {Dropdown} from './dropdown'
 import {ListItem, List} from './list'
 import {Popup} from './popup'
@@ -8,7 +7,6 @@ import {Icon} from './icon'
 import {popup} from '../bindings/popup'
 import {AnchorPosition, t} from 'ff-kit'
 import {IconClose, IconDown} from '../icons'
-import {DOMScroll} from '../tools'
 
 
 interface SelectEvents<T> {
@@ -194,14 +192,9 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 		}
 	}
 
-	/** Wait for alignment to set the popup's final height before scrolling. */
+	/** Size the popup before alignment. */
 	protected override onPopupWillAlign() {
 		this.syncPopupWidth()
-		AnimationFrame.requestNext(() => {
-			if (this.opened && this.listEl && !List.from(this.listEl)?.keyboardItem) {
-				this.scrollToViewSelectedItem()
-			}
-		})
 	}
 
 	/** Sync popup width with select element. */
@@ -296,6 +289,7 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 					.multipleSelect=${this.multiple}
 					.keyComeFrom=${this.editing ? this.inputRef : this.el}
 					.navigateFromSelected
+					.autoScrollSelected
 					@select=${this.onSelected}
 				/>
 			</>
@@ -418,14 +412,6 @@ export class Select<T = any, M extends boolean = boolean, E = {}> extends Dropdo
 		}
 	}
 	
-	/** Show the starting option whether the list or popup handles scrolling. */
-	protected scrollToViewSelectedItem() {
-		let selectedItem = this.listEl?.querySelector<HTMLElement>('.list-item.selected')
-		if (selectedItem) {
-			DOMScroll.scrollToView(selectedItem)
-		}
-	}
-
 	protected onInput() {
 		this.inputtedText = this.inputRef!.value
 		this.opened = true
