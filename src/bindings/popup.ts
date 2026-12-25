@@ -59,7 +59,11 @@ export interface PopupOptions extends AnchorAlignerOptions {
 	 */
 	trigger: TriggerType
 
-	/** Use click for hover popups without a mouse and vertical placement on portrait phones. Defaults to true. */
+	/** 
+	 * Use click instead hover trigger when without a mouse,
+	 * and vertical placement on portrait phones.
+	 * Defaults to true.
+	 */
 	touchFallback?: boolean
 
 	/** 
