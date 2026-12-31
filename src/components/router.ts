@@ -497,9 +497,17 @@ export class Router<E = {}> extends Component<RouterEvents & E> {
 		let bePopupHash = !!state.hash
 			&& this.normalizedPopupRoutes.find(r => r.matcher.test(state.hash))
 
-		// Update page hash only when not match popup hash.
+		// When not a popup hash, cache it for further restore.
 		if (!bePopupHash) {
 			this.pageHash = state.hash
+		}
+
+		// To a different path, old page hash stale, reset cached page hash.
+		else if (oldState?.path !== state.path
+			|| oldState.prefix !== state.prefix
+			|| oldState.search !== state.search
+		) {
+			this.pageHash = ''
 		}
 
 		this.state = state
