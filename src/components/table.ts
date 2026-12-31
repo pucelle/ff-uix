@@ -1062,7 +1062,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 		let items = currentData.slice(startRowIndex, endRowIndex)
 
 		items.push(...this.rectStartSelections!)
-		this.selections!.selectOnly(...items)
+		this.selections!.selectOnly(items)
 	}
 
 	/** Check whether item at specified index is rendered. */
