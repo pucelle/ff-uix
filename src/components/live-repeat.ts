@@ -31,9 +31,10 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 	/** Spacer for the height of the whole scroll area. */
 	declare protected spacers: HTMLDivElement[] | null
 
+	/** The extra extent to render beyond the viewport, in pixels. */
 	override reservedPixels: number = 400
 
-	/** 
+	/**
 	 * Whether partial rendering content as follower,
 	 * so the partial renderer only renders by current scroll position,
 	 * and will never cause scroll position change.
@@ -41,7 +42,7 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 	 */
 	readonly asFollower: boolean = false
 
-	/** 
+	/**
 	 * If provided, it specifies the suggested end position,
 	 * to indicate the size of each item.
 	 * The size has no need to represent real size,
@@ -50,7 +51,7 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 	 */
 	preEndPositions: number[] | null = null
 
-	/** 
+	/**
 	 * When paging becomes true, url part `?page=3` will cause
 	 * scroll to start index as `reservedCount * 2`.
 	 * Note only one paging Component is allowed in each page.
@@ -61,7 +62,8 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 	/** Apply `preEndPositions` to renderer. */
 	@effect
 	protected applyPreEndPositions() {
-		this.renderer.setPreEndPositions(this.preEndPositions)
+		this.renderer.measurement.preEndPositions = this.preEndPositions
+		this.renderer.requestRender()
 	}
 
 	/** Prepare the renderer's spacer without changing the DOM during hydration. */
@@ -70,64 +72,49 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 			return
 		}
 
-		let spacer = this.renderer?.spacer
-		if (!spacer) {
-			spacer = document.createElement('div')
-			spacer.style.cssText = 'position: absolute; left: 0; top: 0; width: 1px; visibility: hidden;'
-		}
-
+		let spacer = document.createElement('div')
+		spacer.style.cssText = 'position: absolute; left: 0; top: 0; width: 1px; visibility: hidden;'
+		spacer.setAttribute('aria-hidden', 'true')
 		this.spacers = [spacer]
 	}
 
 	/** Attach the spacer after the rows hydrate and before the renderer measures them. */
 	protected override attachSpacers() {
-
 		let spacer = this.spacers?.[0]
-		if (spacer && !spacer.parentNode && this.connected) {
+		if (spacer && this.connected && spacer.parentNode !== this.scroller) {
 			this.scroller.prepend(spacer)
 		}
 	}
 
-	/** Init renderer when connected. */
-	protected override initRenderer() {
-		if (this.renderer) {
-			return
-		}
-
-		let scroller = this.scroller
+	/** Returns the direct child of the scroller, such as a table wrapping a row group. */
+	protected override getSlider(scroller: HTMLElement): HTMLElement {
 		let slider = this.el
-
-		while (slider.parentElement !== scroller) {
-			slider = slider.parentElement!
+		while (slider.parentElement && slider.parentElement !== scroller) {
+			slider = slider.parentElement
 		}
 
-		this.renderer = new LiveRenderer(
-			this.scroller!,
-			slider,
-			this.el,
-			this,
-			this.doa,
-			this.updateLiveData.bind(this),
-			this.onAfterMeasured.bind(this),
+		return slider
+	}
+
+	/** Creates a renderer for the whole scroller and applies the initial page once. */
+	protected override createRenderer(scroller: HTMLElement, slider: HTMLElement): LiveRenderer {
+		let renderer = new LiveRenderer(
+			this.getRendererOptions(scroller, slider),
 			this.spacers?.[0] ?? null,
 			this.asFollower
 		)
 
-		if (this.paging) {
-			this.applyPagingIndex()
-		}
-	}
-	
-	/** Apply ?paging=2 to start visible index. */
-	protected applyPagingIndex() {
-		let page = URLUtils.parseQuery(location.search).page
-		if (page && Number(page) > 1) {
-			let startIndex = this.reservedCount * (Number(page) - 1)
-			this.setStartVisibleIndex(startIndex)
+		if (this.paging && !this.renderer) {
 
 			// The page query will be replaced by router,
 			// so no need to replace page query here.
+			let page = Number(URLUtils.parseQuery(location.search).page)
+			if (Number.isSafeInteger(page) && page > 1) {
+				renderer.setRenderIndex(this.minimumRenderCount * (page - 1))
+			}
 		}
+
+		return renderer
 	}
 
 	/** Apply SSR paging state. */
@@ -136,12 +123,12 @@ export class LiveRepeat<T = any, E = {}> extends PartialRepeat<T, E> {
 
 		if (IN_SSR && this.paging) {
 			let count = this.data?.length ?? 0
-			let totalPage = Math.ceil(count / this.reservedCount)
+			let totalPage = Math.ceil(count / this.minimumRenderCount)
 
 			// The final slice may shift backward, so check its end instead of its page number.
 			if (totalPage > 1 && this.endIndex < count) {
 				setSSRPaging({
-					current: Math.floor(this.startIndex / this.reservedCount) + 1,
+					current: Math.floor(this.startIndex / this.minimumRenderCount) + 1,
 					total: totalPage,
 				})
 			}

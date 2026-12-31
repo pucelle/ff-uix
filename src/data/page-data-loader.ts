@@ -53,16 +53,19 @@ export class PageDataLoader<T> {
 			return this.knownDataCount
 		}
 
+		let requests = this.requests
 		let count = this.countGetter()
 
 		if (count instanceof Promise) {
-			this.knownDataCount = await count
+			count = await count
 		}
-		else {
+
+		// Clearing the loader replaces the request map while older requests may still finish.
+		if (requests === this.requests) {
 			this.knownDataCount = count
 		}
 
-		return this.knownDataCount
+		return count
 	}
 
 	/** Get page indices that should visit. */
@@ -113,8 +116,9 @@ export class PageDataLoader<T> {
 		return true
 	}
 
-	/** Get fresh data items. */
+	/** Returns the requested rows, or an empty array if the loader was cleared while loading. */
 	async getFreshData(startIndex: number, endIndex: number): Promise<T[]> {
+		let requests = this.requests
 		let [startPageIndex, endPageIndex] = this.getPageIndices(startIndex, endIndex)
 		let promises: Promise<void>[] = []
 
@@ -123,7 +127,11 @@ export class PageDataLoader<T> {
 		}
 
 		await Promise.all(promises)
-		
+
+		if (requests !== this.requests) {
+			return []
+		}
+
 		this.preloadIfNeeded(endPageIndex + 1)
 
 		return this.getImmediateData(startIndex, endIndex) as T[]
@@ -132,10 +140,15 @@ export class PageDataLoader<T> {
 	/** Preload more pages of data. */
 	protected async preloadIfNeeded(startPageIndex: number) {
 		if (this.knownDataCount !== null && this.preloadPageCount > 0) {
+			let requests = this.requests
 			let endPageIndex = Math.ceil(this.knownDataCount / this.pageSize)	// 50 -> 1, 51 -> 2
 
 			for (let i = startPageIndex; i < endPageIndex && i < startPageIndex + this.preloadPageCount; i++) {
 				await this.ensurePageData(i)
+
+				if (requests !== this.requests) {
+					break
+				}
 			}
 		}
 	}
@@ -166,19 +179,19 @@ export class PageDataLoader<T> {
 			return
 		}
 
+		let requests = this.requests
 		let request = Promise.resolve(this.dataGetter(startIndex, endIndex))
-		this.requests.set(pageIndex, request)
+		
+		requests.set(pageIndex, request)
 
 		try {
 			let data = await request
-			if (data) {
+			if (requests === this.requests && data) {
 				this.cacheMap.set(pageIndex, [...data])
 			}
 		}
 		finally {
-			if (this.requests.get(pageIndex) === request) {
-				this.requests.delete(pageIndex)
-			}
+			requests.delete(pageIndex)
 		}
 	}
 

@@ -43,21 +43,25 @@ export class AsyncLiveRepeat<T = any, E = {}> extends LiveRepeat<T | null, E & A
 	/** Page loader to load each page of data. */
 	dataLoader!: PageDataLoader<T>
 
-	private needsUpdateDataCount: boolean = true
+	/** The remote row count, or `null` until the loader supplies it. */
+	private loadedCount: number | null = null
+
+	/** The latest count request, used to ignore results from earlier reloads. */
+	private countRequest: Promise<number> | null = null
+
+	/** Returns the remote count independently of the local `data` property. */
+	protected override get dataCount(): number | null {
+		return this.loadedCount
+	}
 
 	/** Live data, rendering part of all the data. */
 	override get liveData(): (T | null)[] {
 
 		// Here we need to ignore tracking indices, or it will cause additional
 		// enqueuing when doing custom `updateLiveData`.
-		trackGet(this, 'data')
-		
+		trackGet(this, 'dataLoader')
 		return this.dataLoader.getImmediateData(this.startIndex, this.endIndex)
 	}
-
-	/** Do nothing because `data` is not used as data source any more. */
-	@effect
-	protected override applyDataCount() {}
 
 	/** Apply preload page count to page loader. */
 	@effect
@@ -71,32 +75,50 @@ export class AsyncLiveRepeat<T = any, E = {}> extends LiveRepeat<T | null, E & A
 		this.reload()
 	}
 
-	override onConnected(): void {
+	/** Called when the repeat connects, including after a reload while detached. */
+	override onConnected() {
 		super.onConnected()
 
-		if (!IN_SSR && this.needsUpdateDataCount) {
-			this.needsUpdateDataCount = false
+		if (!IN_SSR && this.loadedCount === null && !this.countRequest) {
 			this.updateDataCount()
 		}
 	}
 
 	/** Apply data count to renderer. */
 	protected async updateDataCount() {
-		let dataCount = await this.dataLoader.getDataCount()
-		this.renderer!.dataCount = dataCount
-		this.willUpdate()
+		let request = this.countRequest = this.dataLoader.getDataCount()
+
+		try {
+			let count = await request
+			if (request === this.countRequest) {
+				this.loadedCount = count
+				this.renderer.requestRender()
+			}
+		}
+		finally {
+			if (request === this.countRequest) {
+				this.countRequest = null
+			}
+		}
 	}
 
+	/** Called after rendering to replace placeholders with the requested rows. */
 	protected override async onUpdated(this: AsyncLiveRepeat) {
 		super.onUpdated()
-		
-		let dataFresh = this.dataLoader.isRangeFresh(this.startIndex, this.endIndex)
-		if (dataFresh) {
+
+		if (this.countRequest) {
+			return
+		}
+
+		let loader = this.dataLoader
+		if (loader.isRangeFresh(this.startIndex, this.endIndex)) {
 			this.fire('freshly-updated')
 		}
 		else {
-			await this.dataLoader.getFreshData(this.startIndex, this.endIndex)
-			this.willUpdate()
+			let rows = await loader.getFreshData(this.startIndex, this.endIndex)
+			if (rows.length && loader === this.dataLoader && this.connected) {
+				this.renderer.requestRender()
+			}
 		}
 	}
 
@@ -109,10 +131,10 @@ export class AsyncLiveRepeat<T = any, E = {}> extends LiveRepeat<T | null, E & A
 
 		if (this.connected) {
 			this.updateDataCount()
-			this.willUpdate()
 		}
 		else {
-			this.needsUpdateDataCount = true
+			this.countRequest = null
+			this.loadedCount = null
 		}
 	}
 }

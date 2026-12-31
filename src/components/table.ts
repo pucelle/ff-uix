@@ -858,7 +858,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 				<PartialRepeat tagName="tbody" role="rowgroup" :ref=${this.repeatRef}
 					.reservedPixels=${this.reservedPixels}
 					.reservedCount=${this.reservedCount}
-					.renderFn=${(item: T, index: number) => this.renderRow(item, index - this.startIndex)}
+					.renderFn=${this.renderRow.bind(this)}
 					.scrollerSelector=${this.partialScrollerSelector}
 					.guessedItemSize=${this.guessedItemSize}
 					.data=${this.store.currentData}
@@ -902,7 +902,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 	protected renderRow(item: T, index: number) {
 		return html`
 			<tr class="table-row" role="row"
-				aria-rowindex=${this.virtualRows ? index + this.startIndex + 2 : null}
+				aria-rowindex=${this.virtualRows ? index + 2 : null}
 				:class.selected=${this.selections?.hasSelected(item)}
 				@click=${(e: MouseEvent) => this.onClickRow(item, index, e)}
 			>
@@ -913,9 +913,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 
 	/** Render all cells within a row. */
 	protected renderCells(item: T, index: number): RenderResult {
-		index += this.startIndex
-		let cells = this.columns.map(column => this.renderCell(item, index, column))
-		return cells
+		return this.columns.map(column => this.renderCell(item, index, column))
 	}
 
 	/** Render each cell within a row. */
@@ -1074,8 +1072,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 
 	/** Check whether item at specified index is visible. */
 	isIndexVisible(index: number, minimumRatio: number = 0): boolean {
-		return index >= this.getStartVisibleIndex(minimumRatio)
-			&& index <= this.getEndVisibleIndex(minimumRatio)
+		return this.repeatRef?.isIndexVisible(index, minimumRatio) ?? false
 	}
 	
 	/** Get the first visible index, or -1 before the row renderer exists. */

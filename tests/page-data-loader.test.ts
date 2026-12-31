@@ -66,6 +66,27 @@ describe('PageDataLoader', () => {
 		expect(await loader.getDataCount()).toBe(5)
 	})
 
+	it('ignores counts and pages that finish after a reload', async () => {
+		let count = Promise.withResolvers<number>()
+		let page = Promise.withResolvers<string[]>()
+		let countGetter = vi.fn(async () => 2).mockReturnValueOnce(count.promise)
+		let dataGetter = vi.fn(async () => ['A', 'B']).mockReturnValueOnce(page.promise)
+		let loader = new PageDataLoader<string>(2, countGetter, dataGetter)
+		let oldCount = loader.getDataCount()
+		let oldPage = loader.getFreshData(0, 1)
+
+		loader.clear()
+		expect(await loader.getDataCount()).toBe(2)
+		expect(await loader.getFreshData(0, 2)).toEqual(['A', 'B'])
+
+		count.resolve(1)
+		page.resolve(['old'])
+		await oldCount
+		expect(await oldPage).toEqual([])
+		expect(await loader.getDataCount()).toBe(2)
+		expect(loader.getImmediateData(0, 2)).toEqual(['A', 'B'])
+	})
+
 	it('clears cached data and count', async () => {
 		let countGetter = vi.fn(() => 2)
 		let dataGetter = vi.fn(() => ['A', 'B'])

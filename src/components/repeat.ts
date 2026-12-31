@@ -46,11 +46,10 @@ export class Repeat<T = any, E = {}> extends Component<E> {
 		return new DirectionalOverflowAccessor(this.overflowDirection)
 	}
 
-	/** 
+	/**
 	 * Scroller element.
 	 * It refreshes after re-connected.
 	 */
-	@computed
 	get scroller(): HTMLElement {
 		return this.scrollerSelector
 			? this.el.closest(this.scrollerSelector)!
@@ -78,7 +77,7 @@ export class Repeat<T = any, E = {}> extends Component<E> {
 	 */
 	getIndexAtOffset(offset: number): LowerIndexWithin {
 		return locateVisibleIndexAtOffset(
-			this.el.children as ArrayLike<Element> as ArrayLike<HTMLElement>,
+			this.el.children,
 			this.scroller,
 			this.doa,
 			offset
@@ -87,7 +86,7 @@ export class Repeat<T = any, E = {}> extends Component<E> {
 
 	/** Check whether item at specified index is visible. */
 	isIndexVisible(index: number, minimumRatio: number = 0): boolean {
-		return index >= this.getStartVisibleIndex(minimumRatio) && index <= this.getEndVisibleIndex(minimumRatio)
+		return index >= this.getStartVisibleIndex(minimumRatio) && index < this.getEndVisibleIndex(minimumRatio)
 	}
 	
 	/** Get element at specified index. */
@@ -101,7 +100,7 @@ export class Repeat<T = any, E = {}> extends Component<E> {
 	 */
 	getStartVisibleIndex(minimumRatio: number = 0): number {
 		return locateVisibleIndex(
-			this.el.children as ArrayLike<Element> as ArrayLike<HTMLElement>,
+			this.el.children,
 			this.scroller,
 			this.doa,
 			'start',
@@ -115,7 +114,7 @@ export class Repeat<T = any, E = {}> extends Component<E> {
 	 */
 	getEndVisibleIndex(minimumRatio: number = 0): number {
 		return locateVisibleIndex(
-			this.el.children as ArrayLike<Element> as ArrayLike<HTMLElement>,
+			this.el.children,
 			this.scroller,
 			this.doa,
 			'end',

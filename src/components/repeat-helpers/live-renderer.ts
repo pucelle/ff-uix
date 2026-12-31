@@ -1,8 +1,6 @@
-import {DirectionalOverflowAccessor} from './directional-overflow-accessor'
-import {LiveMeasurement} from './live-measurement'
-import {barrierDOMReading, barrierDOMWriting} from 'lupos'
-import {Component} from 'lupos.html'
+import {barrierDOMWriting} from 'lupos'
 import {RendererBase} from './base-renderer'
+import {LiveMeasurement} from './live-measurement'
 
 
 /**
@@ -13,127 +11,40 @@ import {RendererBase} from './base-renderer'
  * - Update spacer height and scroll position.
  * - Cause scroll event dispatched
  * - Validate scroll viewport coverage and re-render if required.
- * 
+ *
  * When scrolling up or down / left or right:
  * - Validate scroll viewport coverage and adjust `startIndex`
  *   or `endIndex` a little if not fully covered.
  */
 export class LiveRenderer extends RendererBase {
 
-	declare measurement: LiveMeasurement
-	declare readonly frontSpacer: null
-	declare readonly backSpacer: null
+	/** The measurements relative to the scroll container. */
+	override readonly measurement = new LiveMeasurement(this)
 
-	/** 
-	 * Whether partial rendering content as follower,
-	 * so the partial renderer only renders by current scroll position,
-	 * and will never cause scroll position change.
-	 */
-	readonly asFollower: boolean
-
-	/** If provided and not 0, will use it forever and never read scroller size. */
-	private directScrollerSize: number = 0
-
-	/** The only spacer. */
-	readonly spacer: HTMLDivElement | null
-
-	constructor(
-		scroller: HTMLElement,
-		slider: HTMLElement,
-		repeat: HTMLElement,
-		context: Component,
-		doa: DirectionalOverflowAccessor,
-		updateCallback: () => void,
-		onAfterMeasured: () => void,
-		spacer: HTMLDivElement | null,
-		asFollower: boolean
-	) {
-		super(scroller, slider, repeat, context, doa, updateCallback, onAfterMeasured)
-		this.spacer = spacer
-		this.asFollower = asFollower
-	}
-
-	protected override initMeasurement() {
-		return new LiveMeasurement(this.scroller, this.slider, this.repeat, this.context, this.doa)
-	}
-
-	protected override initScrollerSize() {
-		if (!this.directScrollerSize) {
-			super.initScrollerSize()
-		}
-	}
-
+	/** Saves the first visible row before the slider leaves its container. */
 	protected override disposeScrollerSize() {
-		if (!this.directScrollerSize) {
-			super.disposeScrollerSize()
-		}
+		super.disposeScrollerSize()
 
 		// For restoring scroll position later.
 		// Here can't `barrierDOMReading`, or it delays node removing,
 		// can cause element existing with it's toggling content at same time.
-		if (!this.asFollower) {
-			this.setRenderIndices('start', this.locateVisibleIndex('start'))
+		if (!this.asFollower && this.endIndex > this.startIndex) {
+			this.setRenderIndex(this.locateVisibleIndex('start'))
 		}
 	}
 
-	/** Set `preEndPositions` before updating. */
-	setPreEndPositions(positions: number[] | null) {
-		this.measurement.setPreEndPositions(positions)
+	/** Returns the estimated position of the slider's anchored edge. */
+	protected override getResetPosition(): number {
+		let index = this.alignDirection === 'start' ? this.startIndex : this.endIndex
+		return this.measurement.getItemPosition(index)
 	}
 
-	protected override async resetPositions(
-		resetScroll: boolean,
-		alignToStartIndex: number = this.startIndex,
-		alignToEndIndex: number = this.endIndex
-	) {
-		// top or bottom position.
-		let newSliderPosition = this.measurement.calcSliderPosition(this.alignDirection === 'start' ? this.startIndex : this.endIndex, this.alignDirection)
-		
-		await this.setPosition(newSliderPosition)
-
-		// Break continuous render range.
-		this.measurement.breakContinuousRenderRange()
-
-		if (resetScroll && !this.asFollower) {
-			alignToStartIndex = Math.min(Math.max(alignToStartIndex, this.startIndex), this.endIndex - 1)
-			alignToEndIndex = Math.max(Math.min(alignToEndIndex, this.endIndex), this.startIndex)
-
-			// Align scroller start with slider start.
-			let scrollPosition = this.measurement.calcScrollPosition(
-				this.alignDirection === 'start' ? alignToStartIndex : alignToEndIndex,
-				this.alignDirection
-			)
-
-			// Align scroller end with slider end.
-			if (this.alignDirection === 'end') {
-				scrollPosition -= this.measurement.scrollerSize
-			}
-
-			await barrierDOMWriting()
-			this.doa.setScrolled(this.scroller, scrollPosition)
-			this.justSetScrolled()
-						
-			// if trying to align with index 1, and because have not much data and finally renders 0~?,
-			// And if element at index 0 is only a title have very little height
-			if (this.alignDirection === 'start' && alignToStartIndex > this.startIndex) {
-				this.needToAlign = {
-					index: alignToStartIndex,
-					scrolled: scrollPosition,
-					offset: scrollPosition,
-				}
-			}
-			else if (this.alignDirection === 'end' && alignToEndIndex < this.endIndex) {
-				this.needToAlign = {
-					index: alignToEndIndex,
-					scrolled: scrollPosition,
-					offset: scrollPosition + this.measurement.scrollerSize,
-				}
-			}
-		}
-	}
-
+	/** Positions one edge and releases the opposite edge so the slider can resize. */
 	protected override async setPosition(position: number) {
 		await barrierDOMWriting()
+		if (!this.connected) {
+			return
+		}
 
 		if (this.alignDirection === 'start') {
 			this.doa.setStartPosition(this.slider, position + 'px')
@@ -145,145 +56,39 @@ export class LiveRenderer extends RendererBase {
 		}
 	}
 
-	protected override async updateRestSize() {
-		if (!this.spacer) {
+	/** Keeps the anchored row visible when an end-aligned slider reaches the list start. */
+	protected override async alignAfterMeasured() {
+		let range = this.measurement.range
+		if (this.alignDirection !== 'end' || this.endIndex === 0) {
 			return
 		}
 
-		// Not update when scrolling up.
-		if (this.alignDirection === 'end') {
+		if (this.startIndex > 0 && range.startPosition > 0) {
 			return
 		}
-		
-		// Calc back size by last time rendering result.
-		let oldBackSize = Math.max(0, this.measurement.spacerSize - this.measurement.sliderPositions.endPosition)
-		let fixedBackSize = this.measurement.fixBackSpacerSize(oldBackSize, this.endIndex, this.dataCount)
 
-		// Update back size only when have much rate of difference.
-		if (fixedBackSize !== oldBackSize) {
-			let spacerSize = this.measurement.sliderPositions.endPosition + fixedBackSize
-			await this.setSpacerSize(spacerSize)
-		}
-	}
-
-	/** Set size for the only spacer. */
-	protected async setSpacerSize(size: number) {
-		if (!this.spacer) {
-			return
-		}
-		
-		await barrierDOMWriting()
-		this.doa.setSize(this.spacer, size)
-	}
-
-	protected override async afterMeasured() {
-
-		// When reach start index but may not reach scroll start.
-		if (this.startIndex === 0 && this.endIndex > 0 && this.alignDirection === 'end') {
+		await this.captureAnchor()
+		if (this.startIndex === 0) {
 			this.alignDirection = 'start'
-			await this.setNeedToAlign(0)
-
-			// Will not measure again, so need to reset positions.
-			await this.setPosition(0)
-			this.measurement.resetPositions(0)
-
-			await this.alignByResettingScroll()
 		}
 
 		// Front spacer have too much difference when scrolling up.
 		// Assume we have a title at index `0` have 50px, and other contents are all 200px.
 		// And right now the `startIndex` is `1`. So we can't simply fix front size.
-		else if (this.alignDirection === 'end') {
-			let frontSize = this.measurement.sliderPositions.startPosition
+		let start = this.measurement.fixFrontSpacerSize(range.startPosition, this.startIndex)
 
-			if (this.startIndex > 0 && frontSize <= 0) {
-				let fixedFrontSize = this.measurement.fixFrontSpacerSize(frontSize, this.startIndex)
-				let diff = fixedFrontSize - frontSize
-				let newStartPosition = this.measurement.sliderPositions.startPosition + diff
-				let newEndPosition = this.measurement.sliderPositions.endPosition + diff
+		// Will not measure again, so need to reset positions.
+		this.measurement.resetPositions(start)
+		await this.setPosition(this.alignDirection === 'start' ? start : range.endPosition)
 
-				await this.setNeedToAlign(0)
-
-				// Will not measure again, so need to reset positions.
-				await this.setPosition(newEndPosition)
-				this.measurement.resetPositions(newStartPosition)
-
-				await this.alignByResettingScroll()
-			}
-		}
-
-		// When reach end index but not scroll end.
-		// Spacer size should be keep consistent with end position.
-		if (this.endIndex === this.dataCount) {
-			await this.setSpacerSize(this.measurement.sliderPositions.endPosition)
-		}
-
-		// When scrolling down, and reach scroll end but not end index.
-		// This is very rare because we have updated spacer size using previously measured.
-		else if (this.alignDirection === 'start' && this.endIndex < this.dataCount) {
-			let oldBackSize = this.measurement.spacerSize - this.measurement.sliderPositions.endPosition
-			if (oldBackSize < 0) {
-				await this.updateRestSize()
-			}
-		}
-
-		super.afterMeasured()
-	}
-
-	/** Do element alignment by adjusting scroll offset. */
-	protected async alignByResettingScroll() {
-		let needToAlign = this.needToAlign
-		if (!needToAlign) {
-			return
-		}
-
-		this.needToAlign = null
-		await barrierDOMReading()
-
-		let child = this.getRepeatChild(needToAlign.index - this.startIndex)
-		let newAlignOffset = this.doa.getOffset(child, this.scroller)
-		let offsetDiff = newAlignOffset - needToAlign.offset
-
-		if (Math.abs(offsetDiff) > 5) {
+		let offset = await this.getAlignmentOffset()
+		if (Math.abs(offset) > 5) {
 			await barrierDOMWriting()
-			let scrolled = this.doa.getScrolled(this.scroller)
-			this.doa.setScrolled(this.scroller, scrolled + offsetDiff)
-			this.justSetScrolled()
+			
+			if (this.connected) {
+				this.doa.setScrolled(this.scroller, this.doa.getScrolled(this.scroller) + offset)
+				this.justSetScrolled()
+			}
 		}
-	}
-
-	/** Get new position for continuously update. */
-	protected override async getContinuousPosition(oldStartIndex: number, alignDirection: 'start' | 'end') {
-		await barrierDOMReading()
-		let position: number
-
-		if (alignDirection === 'start') {
-			let elIndex = this.startIndex - oldStartIndex
-			let el = this.getRepeatChild(elIndex)
-
-			// If el located at start, it will move by slider padding top,
-			// to keep it's position, should remove slider padding.
-			// Note here use `getOffset(...)` but not cached `startPosition`.
-			position = this.doa.getOffset(this.slider, this.scroller)
-				+ this.doa.getOuterOffset(el, this.slider)
-				- this.doa.getStartPadding(this.slider)
-		}
-
-		// Scrolling up, render more at end.
-		else {
-			let elIndex = this.endIndex - oldStartIndex - 1
-			let el = this.getRepeatChild(elIndex)
-
-			await barrierDOMReading()
-
-			// If el located at end, it will move up by slider padding bottom,
-			// to keep it's position, should add slider bottom padding.
-			// Note here use `getOffset(...)` but not cached `startPosition`.
-			position = this.doa.getOffset(this.slider, this.scroller)
-				+ this.doa.getEndOuterOffset(el, this.slider)
-				+ this.doa.getEndPadding(this.slider)
-		}
-
-		return position
 	}
 }

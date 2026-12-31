@@ -2,7 +2,8 @@ import {afterEach, test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Event as DOMEvent} from 'linkedom'
 import {SSR} from 'lupos.html/ssr'
-import {UpdateQueue, trackGet, trackSet} from 'lupos'
+import {CompiledTemplateResult, TextTemplateMaker} from 'lupos.html'
+import {DOMEvents, UpdateQueue, trackGet, trackSet} from 'lupos'
 import {translations} from 'ff-kit'
 import {Checkbox} from '../out/components/checkbox.js'
 import {Radio} from '../out/components/radio.js'
@@ -16,6 +17,10 @@ import {Select} from '../out/components/select.js'
 import {List} from '../out/components/list.js'
 import {DropList} from '../out/components/drop-list.js'
 import {PartialRepeat} from '../out/components/partial-repeat.js'
+import {LiveRepeat} from '../out/components/live-repeat.js'
+import {AsyncLiveRepeat} from '../out/components/live-repeat-async.js'
+import {PageDataLoader} from '../out/data/page-data-loader.js'
+import {Store} from '../out/data/store.js'
 import {Popup} from '../out/components/popup.js'
 import {Modal} from '../out/components/modal.js'
 import {Dialog} from '../out/components/dialog.js'
@@ -232,6 +237,74 @@ test('drop lists reveal the first selected branch at each level without expandin
 	await change(menu, {selected: ['last']})
 	assert.equal(await submenu.options.target(submenu.el), null)
 	dispatch(parent, 'keydown', {key: 'Escape'})
+})
+
+/** Creates a single text row using the framework's built-in template. */
+function renderTextRow(item) {
+	return new CompiledTemplateResult(TextTemplateMaker, [item ?? '?'], null)
+}
+
+for (let RepeatClass of [PartialRepeat, LiveRepeat]) {
+	test(`${RepeatClass.name} reconnects to the current container and removes unloaded rows`, async () => {
+		let repeat = await mount(RepeatClass, {
+			data: ['A', 'B', 'C'],
+			reservedCount: 2,
+			renderFn: renderTextRow,
+		}, true)
+		assert.equal(repeat.el.textContent, 'AB')
+
+		await repeat.remove()
+		let host = document.createElement('section')
+		document.body.append(host)
+		repeat.appendTo(host)
+		await UpdateQueue.untilComplete()
+		assert.equal(repeat.scroller, host)
+		assert.equal(repeat.renderer.scroller, host)
+		assert.equal(repeat.renderer.dataCount, 3)
+
+		await change(repeat, {data: null})
+		assert.equal(repeat.el.textContent, '')
+		assert.equal(repeat.endIndex, 0)
+		await change(repeat, {data: ['X', 'Y']})
+		assert.equal(repeat.el.textContent, 'XY')
+	})
+}
+
+test('repeat removal waits for child transitions and respects the exclusive visible end', async t => {
+	let repeat = await mount(PartialRepeat, {data: [], renderFn: renderTextRow}, true)
+	t.mock.method(repeat, 'getStartVisibleIndex', () => 2)
+	t.mock.method(repeat, 'getEndVisibleIndex', () => 5)
+	assert.equal(repeat.isIndexVisible(4), true)
+	assert.equal(repeat.isIndexVisible(5), false)
+
+	let {promise, resolve} = Promise.withResolvers()
+	t.mock.method(repeat.$contentSlot, 'beforeDisconnectCallback', () => promise)
+	let removal = repeat.remove(true)
+	assert.equal(repeat.el.parentElement, document.body)
+	resolve()
+	await removal
+	assert.equal(repeat.el.parentElement, null)
+})
+
+test('a remote count starts page rendering without a local data array', {timeout: 5000}, async () => {
+	new SSR('/')
+	let rows = ['A', 'B', 'C']
+	let repeat = new AsyncLiveRepeat()
+	repeat.dataLoader = new PageDataLoader(2, () => rows.length, (start, end) => rows.slice(start, end))
+	repeat.renderFn = renderTextRow
+	repeat.reservedCount = 2
+	components.push(repeat)
+
+	// The server DOM skips automatic requests. Start the same count request as the client.
+	let {promise, resolve} = Promise.withResolvers()
+	repeat.on('freshly-updated', resolve)
+	repeat.appendTo(document.body)
+	await repeat.updateDataCount()
+	await promise
+	await UpdateQueue.untilComplete()
+	assert.equal(repeat.data, null)
+	assert.equal(repeat.renderer.dataCount, 3)
+	assert.equal(repeat.el.textContent, 'AB')
 })
 
 test('virtual submenus use the inner popup scroller after slot placement', async t => {
@@ -880,12 +953,42 @@ test('table row indices are only supplied for virtual rows', async () => {
 	container.innerHTML = await ssr.render(table.renderRow({}, 0))
 	assert.equal(container.querySelector('[role="row"]').hasAttribute('aria-rowindex'), false)
 	table.live = true
-	table.repeatRef = {startIndex: 10}
 	container.innerHTML = await ssr.render(table.renderHead())
 	assert.equal(container.querySelector('[role="row"]').getAttribute('aria-rowindex'), '1')
-	container.innerHTML = await ssr.render(table.renderRow({}, 0))
-	assert.equal(container.querySelector('[role="row"]').getAttribute('aria-rowindex'), '12')
 })
+
+
+for (let Repeat of [PartialRepeat, LiveRepeat]) {
+	test(`table uses full row indices for ${Repeat.name} cells and clicks`, async t => {
+		t.mock.getter(Table.prototype, 'usePartialRows', () => Repeat === PartialRepeat)
+		let data = Array.from({length: 20}, (_, index) => ({index}))
+		let store = new Store({data})
+		store.onCreated()
+		store.onConnected()
+		t.after(() => store.onWillDisconnect())
+
+		let table = await mount(Table, {
+			store,
+			rowSelectable: true,
+			live: true,
+			partialScrollerSelector: '.table-body',
+			reservedCount: 3,
+			columns: [{title: 'Index', renderer: (_, index) => String(index)}],
+		})
+		assert.equal(table.repeatRef.constructor, Repeat)
+		table.repeatRef.setStartVisibleIndex(10)
+		await UpdateQueue.untilComplete()
+
+		let row = table.el.querySelector('.table-row')
+		assert.equal(row.getAttribute('aria-rowindex'), '12')
+		assert.equal(row.querySelector('.table-cell').textContent, '10')
+
+		// Route the click locally because the server DOM has no browser delegation root.
+		DOMEvents.refreshDelegation(row)
+		dispatch(row, 'click')
+		assert.deepEqual([...table.selections.getSelected()], [data[10]])
+	})
+}
 
 
 /** Dispatch a bubbling input event through the compiled bindings and native ancestors. */

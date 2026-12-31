@@ -3,37 +3,40 @@ import {DirectionalOverflowAccessor} from './directional-overflow-accessor'
 import {LowerIndexWithin} from '../../tools'
 
 
-/** 
+/** Returns the element that provides the layout of a rendered row. */
+export function getRowElement(node: Element): HTMLElement {
+	return (node.localName === 'slot' ? node.firstElementChild ?? node : node) as HTMLElement
+}
+
+
+/**
  * Locate the first or after the last element in els that is at least partial visible.
  * `minimumRatio` specifies the size of visible part relative to full size,
  * only when intersection rate greater the element get recognized as visible.
  * Returned range is `0 ~ list.length`.
- * 
- * It can automatically resolves slot child element.
+ *
+ * It can automatically resolve slot child elements.
  */
 export function locateVisibleIndex(
-	els: ArrayLike<HTMLElement>,
+	els: ArrayLike<Element>,
 	scroller: HTMLElement,
 	doa: DirectionalOverflowAccessor,
 	direction: 'start' | 'end',
 	minimumRatio: number = 0
 ): number {
-	if (els.length > 0 && els[0].localName === 'slot') {
-		els = [...els as HTMLElement[]].map(c => c.firstElementChild as HTMLElement)
-	}
-
 	let scrollerSize = doa.getClientSize(scroller)
 	let scrolled = doa.getScrolled(scroller)
 	let preferFlag = direction === 'end' ? -1 : 1
 
-	let index = ListUtils.quickBinaryFindInsertIndex(els, function(el) {
+	let index = ListUtils.quickBinaryFindInsertIndex(els, function(node) {
+		let el = getRowElement(node)
 		let start = doa.getOffset(el, scroller) - scrolled
 		let size = doa.getOffsetSize(el)
 		let end = start + size
 		let ratio = (Math.min(end, scrollerSize) - Math.max(start, 0)) / Math.min(size, scrollerSize)
 
 		if (ratio <= minimumRatio) {
-			
+
 			// Above, move right.
 			if (start < 0) {
 				return -1
@@ -55,20 +58,16 @@ export function locateVisibleIndex(
 }
 
 
-/** 
+/**
  * Locate the element in els that is in specified offset position.
  * Returned index in range `0~els.length`.
  */
 export function locateVisibleIndexAtOffset(
-	els: ArrayLike<HTMLElement>,
+	els: ArrayLike<Element>,
 	scroller: HTMLElement,
 	doa: DirectionalOverflowAccessor,
 	offset: number,
 ): LowerIndexWithin {
-	if (els.length > 0 && els[0].localName === 'slot') {
-		els = [...els as HTMLElement[]].map(c => c.firstElementChild as HTMLElement)
-	}
-
 	let scrolled = doa.getScrolled(scroller)
 
 	// In scroller origin.
@@ -76,7 +75,8 @@ export function locateVisibleIndexAtOffset(
 
 	let within = false
 
-	function flag(el: HTMLElement) {
+	function flag(node: Element): number {
+		let el = getRowElement(node)
 		let start = doa.getOffset(el, scroller) - scrolled
 		let size = doa.getOffsetSize(el)
 		let end = start + size

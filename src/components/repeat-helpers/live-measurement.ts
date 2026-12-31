@@ -1,6 +1,5 @@
 import {ValueListUtils} from 'ff-kit'
-import {barrierDOMReading} from 'lupos'
-import {MeasurementBase, UnCoveredDirection} from './base-measurement'
+import {MeasurementBase} from './base-measurement'
 
 
 /**
@@ -10,132 +9,51 @@ import {MeasurementBase, UnCoveredDirection} from './base-measurement'
  */
 export class LiveMeasurement extends MeasurementBase {
 
-	/** 
+	/**
 	 * If provided, it specifies the suggested end position of each item,
 	 * to indicate the base size of each item.
 	 * The size has no need to represent real size,
 	 * only represents the mutable part would be enough.
 	 * Which means: can ignores shared paddings or margins.
 	 */
-	private preEndPositions: number[] | null = null
+	preEndPositions: number[] | null = null
 
-	/** 
-	 * The last time spacer size.
-	 * Readonly outside.
-	 */
-	spacerSize: number = 0
-
-	/** Set `preEndPositions` before updating. */
-	setPreEndPositions(positions: number[] | null) {
-		this.preEndPositions = positions
+	/** Uses the supplied cumulative positions when available. */
+	override getItemPosition(index: number): number {
+		return this.preEndPositions?.[index - 1] ?? super.getItemPosition(index)
 	}
 
-	override calcSliderPosition(index: number, _alignAt: 'start' | 'end'): number {
-		if (this.preEndPositions) {
-			return index > 0 ? this.preEndPositions[index - 1] : 0
-		}
-		else {
-			return this.getAverageItemSize() * index
-		}
+	/** Locates the row containing an offset within the list. */
+	protected override findStartIndex(offset: number): number {
+		return this.preEndPositions
+			? ValueListUtils.binaryFindInsertIndex(this.preEndPositions, offset)
+			: super.findStartIndex(offset)
 	}
 
-	override async calcStartIndexByScrolled(): Promise<number> {
-		await barrierDOMReading()
-
-		let scrolled = this.doa.getScrolled(this.scroller)
-
-		if (this.preEndPositions) {
-			let startIndex = ValueListUtils.binaryFindInsertIndex(this.preEndPositions, scrolled)
-			return startIndex
-		}
-		else {
-			let itemSize = this.getAverageItemSize()
-			let startIndex = itemSize > 0 ? Math.floor(scrolled / itemSize) : 0
-
-			return startIndex
-		}
-	}
-
-	protected override updateSliderPositions(sliderClientSize: number) {
-
-		// offsetTop = top + marginTop, here ignores margin top.
-		this.sliderPositions.startPosition = this.doa.getOffset(this.slider, this.scroller)
-		this.sliderPositions.endPosition = this.sliderPositions.startPosition + sliderClientSize
-	}
-
-	/** Calculate the back spacer size as the only spacer. */
-	getOnlySpacerSize(dataCount: number): number {
-		if (this.preEndPositions) {
-			let end = this.preEndPositions.length > 0 ? this.preEndPositions[this.preEndPositions.length - 1] : 0
-			return end
+	/** Calculate the size of the only spacer. */
+	override getSpacerSize(endIndex: number, dataCount: number): number {
+		let range = this.range
+		if (dataCount === 0) {
+			return 0
 		}
 
-		let itemSize = this.getAverageItemSize()
-
-		// Can reuse previous measured end slider position properties.
-		if (this.indices.endIndex <= dataCount
-			&& this.indices.endIndex > 0
-			&& this.sliderPositions.endPosition > 0
-		) {
-			return this.sliderPositions.endPosition + itemSize * (dataCount - this.indices.endIndex)
+		if (endIndex === dataCount && range.endIndex === dataCount) {
+			return range.endPosition
 		}
 
-		// Can reuse previous measured start slider position properties.
-		if (this.indices.startIndex <= dataCount
-			&& this.indices.startIndex > 0
-			&& this.sliderPositions.startPosition > 0
-		) {
-			return this.sliderPositions.startPosition + itemSize * (dataCount - this.indices.startIndex)
+		if (this.preEndPositions?.length === dataCount) {
+			return this.getItemPosition(dataCount)
 		}
 
-		return itemSize * dataCount
-	}
-
-	/** Use the size of the only spacer. */
-	setSpacerSize(size: number) {
-		this.spacerSize = size
-	}
-
-	override async checkUnCoveredDirection(reservedPixels: number, alignDirection: 'start' | 'end'): Promise<UnCoveredDirection | null> {
-		await barrierDOMReading()
-
-		let scrollerSize = this.doa.getClientSize(this.scroller)
-		let sliderSize = this.doa.getClientSize(this.slider)
-		let scrolled = this.doa.getScrolled(this.scroller)
-
-		// Note here use `getOffset(...)` but not cached `startPosition`.
-		let sliderStart = this.doa.getOffset(this.slider, this.scroller) - scrolled
-
-		let sliderEnd = sliderStart + sliderSize
-	
-		// No intersection, reset indices by current scroll position.
-		let hasNoIntersection = sliderEnd < 0 || sliderStart > scrollerSize
-		if (hasNoIntersection) {
-			return 'no-intersection'
+		// The previous window may extend past the end after a data replacement.
+		if (range.endIndex > 0 && range.endIndex <= dataCount && range.endPosition > 0) {
+			return range.endPosition + this.getRangeSize(range.endIndex, dataCount)
 		}
 
-		// Can't cover and need to render more items at top/left.
-		// The `1px` is because sometimes close to edge but have 0.000px diff.
-		if (sliderStart - 1 > 0) {
-			return 'partial-start'
+		if (range.startIndex > 0 && range.startIndex <= dataCount && range.startPosition > 0) {
+			return range.startPosition + this.getRangeSize(range.startIndex, dataCount)
 		}
 
-		// Can't cover and need to render more items at bottom/right.
-		if (sliderEnd + 1 < scrollerSize) {
-			return 'partial-end'
-		}
-
-		// Can't cover and need to render more items at top/left.
-		if (alignDirection === 'end' && sliderStart + reservedPixels > 0) {
-			return 'partial-start'
-		}
-
-		// Can't cover and need to render more items at bottom/right.
-		if (alignDirection === 'start' && sliderEnd - reservedPixels < scrollerSize) {
-			return 'partial-end'
-		}
-
-		// No need to render more.
-		return null
+		return this.getItemPosition(dataCount)
 	}
 }
