@@ -1,9 +1,10 @@
 import {Binding, Part, PartCallbackParameterMask} from 'lupos'
-import {render, RenderResultRenderer, RenderedComponentLike, IN_SSR} from 'lupos.html'
-import {AnchorAligner, AnchorPosition, AnchorAlignerOptions, PopupStacker, ObjectUtils, DOMUtils, AsyncTaskQueue, Direction, parseAlignDirections} from 'ff-kit'
+import {RenderResultRenderer, RenderedComponentLike, IN_SSR} from 'lupos.html'
+import {AnchorAligner, AnchorPosition, AnchorAlignerOptions, PopupStacker, ObjectUtils, DOMUtils, Direction, parseAlignDirections} from 'ff-kit'
 import {device} from '../tools/device'
 import {Popup} from '../components/popup'
 import * as SharedPopups from './popup-helpers/shared-popups'
+import {PopupRenderer} from './popup-helpers/popup-renderer'
 import {PopupState} from './popup-helpers/popup-state'
 import {PopupTriggerBinder, TriggerType} from './popup-helpers/popup-binder'
 export {TriggerType}
@@ -198,7 +199,6 @@ export class popup implements Binding, Part {
 
 	protected options: PopupOptions = DEFAULT_POPUP_OPTIONS as PopupOptions
 	protected renderer: RenderResultRenderer | null = null
-	protected updatePopupQueue: AsyncTaskQueue = new AsyncTaskQueue()
 	protected persistVisible: boolean = false
 
 	/** SSR popup content rendered directly into the trigger's disclosure. */
@@ -213,8 +213,8 @@ export class popup implements Binding, Part {
 	/** Whether this opening uses the portrait phone placement. */
 	private useVerticalTouchPlacement = false
 
-	/** Help to update popup content by newly rendered result. */
-	protected rendered: RenderedComponentLike | null = null
+	/** The current renderer, which may be shared by triggers with the same key. */
+	protected rendered: PopupRenderer | null = null
 
 	/** Current popup component. */
 	protected popup: Popup | null = null
@@ -326,8 +326,11 @@ export class popup implements Binding, Part {
 			this.showPopupLater()
 		}
 
-		// Options changes and no need to persist visible, or renderer becomes null.
-		else if (this.opened && this.persistVisible && !this.shouldKeepVisible()) {
+		// Disabling a pending renderer must not let its late result reopen the popup.
+		else if (this.opened && (
+			this.persistVisible && !this.shouldKeepVisible()
+			|| !renderer && this.rendered && !this.popup
+		)) {
 			this.persistVisible = false
 			this.hidePopup()
 		}
@@ -338,7 +341,7 @@ export class popup implements Binding, Part {
 				this.aligner.updateOptions({...this.aligner.options, flipDirection: this.alignmentFlipDirection})
 			}
 
-			this.updatePopupQueue.enqueue(this.updatePopup.bind(this, false))
+			this.updatePopup(false)
 		}
 	}
 
@@ -548,18 +551,7 @@ export class popup implements Binding, Part {
 		this.options.onOpened?.()
 		this.options.onOpenedChange?.(true)
 		let cacheInDOM = this.createRendered()
-		
-		// Wait until queue connected and updated.
-		await this.updatePopupQueue.enqueue(this.updatePopup.bind(this, cacheInDOM))
-		
-		if (this.opened) {
-			PopupStacker.onEnter(this.el, this.popup!.el)
-			
-			this.appendPopup()
-			this.binder.bindLeave(this.options.hideDelay, this.popup!.el)
-
-			this.alignPopup()
-		}
+		await this.updatePopup(cacheInDOM)
 	}
 
 	/** Get the element to set active class name. */
@@ -576,7 +568,7 @@ export class popup implements Binding, Part {
 	 * Returned whether are reusing a cache within document.
 	 */
 	protected createRendered(): boolean {
-		let rendered: RenderedComponentLike<any>
+		let rendered: PopupRenderer
 		let insideDOM: boolean = false
 
 		// Find cache, even if current rendered and popup existing, still needs to clear existing cache.
@@ -592,7 +584,7 @@ export class popup implements Binding, Part {
 			rendered = cache
 		}
 		else {
-			rendered = render(this.renderer, this.context)
+			rendered = new PopupRenderer(this.renderer, this.context)
 
 			if (this.options.key) {
 				SharedPopups.addCache(this.options.key, rendered)
@@ -601,12 +593,14 @@ export class popup implements Binding, Part {
 
 		this.rendered = rendered
 		SharedPopups.setCacheUser(rendered, this)
+		rendered.onPending = () => this.onPopupPending()
 
 		return insideDOM
 	}
 
 	/** 
 	 * Update popup content, if haven't rendered, render it firstly.
+	 * It can accept an async render content.
 	 * If `showImmediately` is true, will not play popup enter transition.
 	 */
 	protected async updatePopup(showImmediately: boolean) {
@@ -615,46 +609,60 @@ export class popup implements Binding, Part {
 		}
 
 		let rendered = this.rendered!
-
-		// Reset renderer.
+		rendered.cancelPending()
 		rendered.renderer = this.renderer
 		rendered.context = this.context
 
-		// Get existing popup.
-		let oldPopup = rendered.getAs(Popup)
+		if (rendered.connected) {
+			rendered.willUpdate()
+		}
+		else {
 
-		// Connect rendered manually if not have been appended it to document.
-		if (!rendered.connected) {
-
-			// If need play transition and currently not in document,
-			// Must append to avoid different document animation line.
+			// Enter transitions need the document's animation timeline.
 			if (!showImmediately && !document.body.contains(rendered.el)) {
 				document.body.append(rendered.el)
 			}
 
 			let connected = await rendered.connectManually(!showImmediately)
-			if (!connected) {
+			if (!connected || !this.opened || SharedPopups.getCacheUser(rendered) !== this) {
 				return
 			}
 
-			// Immediately hide if not opened any more.
-			if (!this.opened) {
-				return
-			}
+			// The initial update can finish before the asynchronous root arrives.
+			rendered.onContent = () => this.onPopupContent(rendered)
+			rendered.notifyContent()
+		}
+	}
+
+	/** Releases the previous content while keeping the trigger dismissible during loading. */
+	private onPopupPending() {
+		if (this.popup) {
+			this.releasePopup()
+			this.binder.unbindLeave()
+			this.aligner?.stop()
+			this.aligner = null
+			
+			PopupStacker.destroy(this.el)
 		}
 
-		let popup = rendered.getAs(Popup)
+		if (this.binder.trigger === 'hover') {
+			this.binder.bindLeaveBeforeShow()
+		}
+		else {
+			this.binder.bindLeave(this.options.hideDelay, this.rendered!.el)
+		}
+	}
 
-		// Has nothing rendered, close immediately.
-		if (!popup) {
-			this.hidePopup()
+	/** Attaches only the current owner's popup once its root has been installed. */
+	private onPopupContent(rendered: PopupRenderer) {
+		if (!this.opened || SharedPopups.getCacheUser(rendered) !== this) {
 			return
 		}
 
-		// Remove old, not-reused popup immediately,
-		// without playing it's leave transition.
-		if (oldPopup && oldPopup !== popup) {
-			oldPopup.remove(false)
+		let popup = rendered.getAs(Popup)
+		if (!popup) {
+			this.hidePopup()
+			return
 		}
 
 		// Update popup properties.
@@ -671,6 +679,18 @@ export class popup implements Binding, Part {
 			this.popup = popup
 			SharedPopups.setPopupUser(popup, this)
 			popup.on('will-disconnect', this.hidePopup, this)
+
+			// The root is connected before its children have finished rendering.
+			popup.whenUpdated(() => {
+				if (!this.opened || this.popup !== popup || SharedPopups.getCacheUser(rendered) !== this) {
+					return
+				}
+
+				PopupStacker.onEnter(this.el, popup.el)
+				this.appendPopup()
+				this.binder.bindLeave(this.options.hideDelay, popup.el)
+				this.alignPopup()
+			})
 		}
 	}
 
@@ -803,12 +823,20 @@ export class popup implements Binding, Part {
 	/** Clear usage of shared popups. */
 	protected clearUsage() {
 		if (this.rendered) {
+			this.rendered.onPending = null
+			this.rendered.onContent = null
 			SharedPopups.clearCacheUser(this.rendered)
 		}
 
+		this.releasePopup()
+	}
+
+	/** Detaches the close listener when the root changes or the binding closes. */
+	private releasePopup() {
 		if (this.popup) {
 			this.popup.off('will-disconnect', this.hidePopup, this)
 			SharedPopups.clearPopupUser(this.popup)
+			this.popup = null
 		}
 	}
 
@@ -816,10 +844,6 @@ export class popup implements Binding, Part {
 	protected clearPopup() {
 		if (this.rendered) {
 			this.rendered = null
-		}
-
-		if (this.popup) {
-			this.popup = null
 		}
 
 		if (this.aligner) {

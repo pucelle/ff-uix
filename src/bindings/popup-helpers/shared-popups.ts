@@ -1,5 +1,5 @@
 import {ListMap, PopupStacker} from 'ff-kit'
-import {RenderedComponentLike} from 'lupos.html'
+import type {PopupRenderer} from './popup-renderer'
 import {Popup} from '../../components/popup'
 import {popup} from '../popup'
 
@@ -8,10 +8,10 @@ import {popup} from '../popup'
  * Cache shared popup rendered by their `:popup` `key` option.
  * If many different template share same key, may cause frequently toggling and destroying.
  */
-const CacheByKey: ListMap<string, RenderedComponentLike> = /*#__PURE__*/new ListMap()
+const CacheByKey: ListMap<string, PopupRenderer> = /*#__PURE__*/new ListMap()
 
 /** Cache shared rendered that are using by popup binding. */
-const CacheUsedBy: WeakMap<RenderedComponentLike, popup> = /*#__PURE__*/new WeakMap()
+const CacheUsedBy: WeakMap<PopupRenderer, popup> = /*#__PURE__*/new WeakMap()
 
 /** 
  * Cache popups that are using by popup binding,
@@ -21,14 +21,14 @@ const PopupUsedBy: WeakMap<Popup, popup> = /*#__PURE__*/new WeakMap()
 
 
 /** Find a shared popup cache by `key`. */
-export function findCache(key: string): RenderedComponentLike | null {
+export function findCache(key: string): PopupRenderer | null {
 	let caches = CacheByKey.get(key)
 	if (!caches) {
 		return null
 	}
 
-	let opened: RenderedComponentLike | null = null
-	let others: RenderedComponentLike | null = null
+	let opened: PopupRenderer | null = null
+	let others: PopupRenderer | null = null
 
 	for (let cache of caches) {
 
@@ -38,12 +38,9 @@ export function findCache(key: string): RenderedComponentLike | null {
 			continue
 		}
 
+		// A pending renderer has no root yet, but its next owner can cancel and reuse it.
 		let popup = cache.getAs(Popup)
-		if (!popup) {
-			continue
-		}
-
-		if (PopupStacker.hasLocked(popup.el)) {
+		if (popup && PopupStacker.hasLocked(popup.el)) {
 			continue
 		}
 
@@ -61,7 +58,7 @@ export function findCache(key: string): RenderedComponentLike | null {
 
 
 /** Clear a cache for reusing. */
-export function reuseCache(cache: RenderedComponentLike) {
+export function reuseCache(cache: PopupRenderer) {
 	let binding = CacheUsedBy.get(cache)
 	if (binding) {
 		clearCacheUser(cache)
@@ -87,23 +84,23 @@ export function isCacheOpened(key: string): boolean {
 
 
 /** Add a shared popup cache. */
-export function addCache(key: string, cache: RenderedComponentLike) {
+export function addCache(key: string, cache: PopupRenderer) {
 	CacheByKey.add(key, cache)
 }
 
 
 /** Set a rendered is using by a popup binding. */
-export function setCacheUser(cache: RenderedComponentLike, binding: popup) {
+export function setCacheUser(cache: PopupRenderer, binding: popup) {
 	CacheUsedBy.set(cache, binding)
 }
 
 /** Get the popup binding which uses a rendered. */
-export function getCacheUser(cache: RenderedComponentLike): popup | undefined {
+export function getCacheUser(cache: PopupRenderer): popup | undefined {
 	return CacheUsedBy.get(cache)
 }
 
 /** Clear a rendered usage. */
-export function clearCacheUser(cache: RenderedComponentLike) {
+export function clearCacheUser(cache: PopupRenderer) {
 	CacheUsedBy.delete(cache)
 }
 

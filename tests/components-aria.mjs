@@ -546,6 +546,180 @@ test('dropdown exposes false and true expansion states', async () => {
 	assert.equal(dropdown.el.getAttribute('aria-expanded'), 'false')
 })
 
+/** Opens real compiled tooltip roots through the popup binding, without browser layout. */
+function popupFixture(t) {
+	new SSR('/')
+	let trigger = document.createElement('button')
+	document.body.append(trigger)
+	let binding = new popup(trigger, {})
+	let hint = new tooltip(trigger, {})
+	let align = t.mock.method(binding, 'alignPopup', () => {})
+	t.after(() => binding.hidePopup(true))
+
+	return {binding, align, content: text => hint.popupRenderer(text)}
+}
+
+
+test('popup accepts synchronous and immediately resolved roots', async t => {
+	let {binding, content, align} = popupFixture(t)
+	binding.update(() => content('First'))
+	await UpdateQueue.runUntilSettled(async () => binding.showPopup())
+	assert.equal(binding.popup.el.textContent, 'First')
+
+	await UpdateQueue.runUntilSettled(async () => binding.update(async () => content('Second')))
+	assert.equal(binding.popup.el.textContent, 'Second')
+	assert.equal(align.mock.calls.length, 2)
+})
+
+test('popup shows the latest asynchronous root without waiting for stale content', async t => {
+	let {binding, content} = popupFixture(t)
+	let first = Promise.withResolvers()
+	let second = Promise.withResolvers()
+	binding.update(() => first.promise)
+	binding.showPopup()
+	await UpdateQueue.untilComplete()
+	assert.equal(binding.opened, true)
+	assert.equal(binding.popup, null)
+
+	binding.update(() => second.promise)
+	await UpdateQueue.untilComplete()
+	second.resolve(content('Second'))
+	await second.promise
+	await UpdateQueue.untilComplete()
+	assert.equal(binding.popup.el.textContent, 'Second')
+
+	first.resolve(content('First'))
+	await first.promise
+	await UpdateQueue.untilComplete()
+	assert.equal(binding.popup.el.textContent, 'Second')
+})
+
+test('reactive popup renderers discard superseded promises and keep their context', async t => {
+	let {binding, content} = popupFixture(t)
+	let first = Promise.withResolvers()
+	let next = Promise.withResolvers()
+	let context = binding.context
+	context.request = first.promise
+
+	binding.update(function() {
+		trackGet(this, 'request')
+		return this.request
+	})
+	binding.showPopup()
+	await UpdateQueue.untilComplete()
+	await change(context, {request: next.promise})
+
+	first.resolve(content('Stale'))
+	await first.promise
+	await UpdateQueue.untilComplete()
+	assert.equal(binding.popup, null)
+
+	next.resolve(content('Current'))
+	await next.promise
+	await UpdateQueue.untilComplete()
+	assert.equal(binding.popup.el.textContent, 'Current')
+})
+
+test('leaving a trigger cancels a pending popup before a rapid reopen', async t => {
+	let {binding, content, align} = popupFixture(t)
+	let request = Promise.withResolvers()
+	binding.update(request.promise, {trigger: 'hover', touchFallback: false, key: 'reopen-test'})
+	await binding.afterConnectCallback()
+	binding.showPopup()
+	await UpdateQueue.untilComplete()
+	binding.el.dispatchEvent(new DOMEvent('mouseleave'))
+	assert.equal(binding.opened, false)
+
+	binding.update(() => content('New'), {key: 'reopen-test'})
+	await UpdateQueue.runUntilSettled(async () => binding.showPopup())
+	request.resolve(content('Old'))
+	await request.promise
+	await UpdateQueue.untilComplete()
+	assert.equal(binding.popup.el.textContent, 'New')
+	assert.equal(align.mock.calls.length, 1)
+	binding.beforeDisconnectCallback()
+})
+
+test('popup ignores a late result after the trigger disconnects', async t => {
+	let {binding, content, align} = popupFixture(t)
+	let request = Promise.withResolvers()
+	binding.update(request.promise)
+	binding.showPopup()
+	await UpdateQueue.untilComplete()
+	binding.beforeDisconnectCallback()
+	request.resolve(content('Late'))
+	await request.promise
+	await UpdateQueue.untilComplete()
+	assert.equal(binding.opened, false)
+	assert.equal(align.mock.calls.length, 0)
+})
+
+test('shared popups transfer ownership while the first renderer is pending', async t => {
+	let {binding, content, align} = popupFixture(t)
+	let other = new popup(document.createElement('button'), {})
+	t.mock.method(other, 'alignPopup', () => {})
+	t.after(() => other.hidePopup(true))
+	let request = Promise.withResolvers()
+	let options = {key: 'async-test'}
+	binding.update(request.promise, options)
+	binding.showPopup()
+	await UpdateQueue.untilComplete()
+	let host = binding.rendered
+
+	other.update(() => content('Current'), options)
+	other.showPopup()
+	await UpdateQueue.untilComplete()
+	assert.equal(other.rendered, host)
+	assert.equal(binding.opened, false)
+	request.resolve(content('Obsolete'))
+	await request.promise
+	await UpdateQueue.untilComplete()
+	assert.equal(align.mock.calls.length, 0)
+	assert.equal(other.popup.el.textContent, 'Current')
+})
+
+test('disabling a pending popup discards the result', async t => {
+	let {binding, content, align} = popupFixture(t)
+	let request = Promise.withResolvers()
+	binding.update(request.promise)
+	binding.showPopup()
+	await UpdateQueue.untilComplete()
+	binding.update(null)
+	request.resolve(content('Disabled'))
+	await request.promise
+	await UpdateQueue.untilComplete()
+	assert.equal(binding.opened, false)
+	assert.equal(align.mock.calls.length, 0)
+})
+
+test('empty and rejected popup results close without alignment', async t => {
+	let {binding, align} = popupFixture(t)
+	let warning = t.mock.method(console, 'warn', () => {})
+	let failure = new Error('Renderer failed')
+
+	for (let value of [null, failure]) {
+		let request = Promise.withResolvers()
+		binding.update(request.promise)
+		binding.showPopup()
+		await UpdateQueue.untilComplete()
+
+		if (value) {
+			request.reject(value)
+		}
+		else {
+			request.resolve(null)
+		}
+
+		await request.promise.catch(() => {})
+		await UpdateQueue.untilComplete()
+		assert.equal(binding.opened, false)
+		assert.equal(binding.popup, null)
+	}
+
+	assert.equal(warning.mock.calls[0].arguments[0], failure)
+	assert.equal(align.mock.calls.length, 0)
+})
+
 test('popup owns expansion only while enabled, including across disconnect and reconnect', async () => {
 	new SSR('/')
 	let trigger = document.createElement('button')
