@@ -1,4 +1,4 @@
-import {DOMUtils, ValueListUtils} from 'ff-kit'
+import {DOMUtils, NumberUtils, ValueListUtils} from 'ff-kit'
 import type {TableColumn} from '../table'
 import {html, IN_SSR, render} from 'lupos.html'
 import {DOMEvents, barrierDOMReading, barrierDOMWriting} from 'lupos'
@@ -198,7 +198,7 @@ export class ColumnWidthResizer {
 
 		// When in ssr, not set width to avoid layout flicking.
 		if (!IN_SSR) {
-			table.style.width = totalWidth + 'px'
+			table.style.width = NumberUtils.toDecimal(totalWidth, 2) + 'px'
 		}
 
 		for (let i = 0; i < widths.length; i++) {
@@ -211,10 +211,10 @@ export class ColumnWidthResizer {
 
 			// When in ssr, not set width to pixel size to avoid layout flicking.
 			if (IN_SSR) {
-				headCol.style.width = col.style.width = width * 100 / totalWidth + '%'
+				headCol.style.width = col.style.width = NumberUtils.toDecimal(width * 100 / totalWidth, 2) + '%'
 			}
 			else {
-				headCol.style.width = col.style.width = width + 'px'
+				headCol.style.width = col.style.width = NumberUtils.toDecimal(width, 2) + 'px'
 			}
 		}
 	}

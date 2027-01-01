@@ -343,7 +343,11 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 
 				.table-cell{
 					border-bottom: none;
-					padding: 0;
+					padding: 0.25em 0;
+
+					&:empty{
+						display: none;
+					}
 				}
 			}
 		}
@@ -884,7 +888,7 @@ export class Table<T = any, E = {}> extends Component<TableEvents & E> {
 		}
 		else {
 			return html`
-				<Repeat tagName="tbody" role="rowgroup" style="display: table-row-group"
+				<Repeat tagName="tbody" role="rowgroup"
 					:ref=${this.repeatRef}
 					.renderFn=${this.renderRow.bind(this)}
 					.data=${this.store.currentData}
