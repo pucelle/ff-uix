@@ -27,7 +27,7 @@ export function findCache(key: string): PopupRenderer | null {
 		return null
 	}
 
-	let opened: PopupRenderer | null = null
+	let leaving: PopupRenderer | null = null
 	let others: PopupRenderer | null = null
 
 	for (let cache of caches) {
@@ -44,16 +44,18 @@ export function findCache(key: string): PopupRenderer | null {
 			continue
 		}
 
-		if (binding && binding.opened) {
-			opened = cache
-			break
+		if (binding?.opened) {
+			return cache
+		}
+		else if (cache.disconnecting) {
+			leaving = cache
 		}
 		else {
 			others = cache
 		}
 	}
 
-	return opened ?? others
+	return leaving ?? others
 }
 
 
@@ -67,19 +69,12 @@ export function reuseCache(cache: PopupRenderer) {
 }
 
 
-/** Check whether the represented popup from cache with the specified key is opened. */
+/** Whether a reusable popup is open or still playing its leave transition. */
 export function isCacheOpened(key: string): boolean {
 	let cache = findCache(key)
-	if (!cache) {
-		return false
-	}
 
-	let binding = CacheUsedBy.get(cache)
-	if (!binding) {
-		return false
-	}
-
-	return binding.opened
+	// The binding releases the cache as soon as the leave transition starts.
+	return !!cache && (cache.disconnecting || !!CacheUsedBy.get(cache)?.opened)
 }
 
 

@@ -727,6 +727,42 @@ test('popup ignores a late result after the trigger disconnects', async t => {
 	assert.equal(align.mock.calls.length, 0)
 })
 
+test('shared hover popups skip the show delay until the leave transition ends', async t => {
+	let {binding, content} = popupFixture(t)
+	let other = new popup(document.createElement('button'), {})
+	t.mock.method(other, 'alignPopup', () => {})
+	t.after(() => other.hidePopup(true))
+	let options = {key: 'leaving-test', trigger: 'hover', showDelay: 500}
+	binding.update(() => content('First'), options)
+	other.update(() => content('Second'), options)
+	await UpdateQueue.runUntilSettled(async () => binding.showPopup())
+
+	let host = binding.rendered
+	let leave = Promise.withResolvers()
+	let slot = host.$contentSlot
+	let disconnect = slot.beforeDisconnectCallback.bind(slot)
+	t.mock.method(slot, 'beforeDisconnectCallback', param => {
+		disconnect(param)
+		return leave.promise
+	}, {times: 1})
+	binding.hidePopup()
+	assert.equal(binding.opened, false)
+	assert.equal(host.disconnecting, true)
+
+	other.showPopupLater()
+	await new Promise(resolve => setTimeout(resolve, 0))
+	assert.equal(other.opened, true)
+	leave.resolve()
+	await UpdateQueue.untilComplete()
+	assert.equal(other.rendered, host)
+	assert.equal(other.popup.el.textContent, 'Second')
+
+	other.hidePopup(true)
+	let show = t.mock.method(binding.state, 'willShow')
+	binding.showPopupLater()
+	assert.equal(show.mock.calls[0].arguments[0], options.showDelay)
+})
+
 test('shared popups transfer ownership while the first renderer is pending', async t => {
 	let {binding, content, align} = popupFixture(t)
 	let other = new popup(document.createElement('button'), {})
