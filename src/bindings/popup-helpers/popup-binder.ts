@@ -166,7 +166,7 @@ export class PopupTriggerBinder {
 		}
 
 		if (this.trigger === 'hover') {
-			DOMEvents.once(this.el, 'mouseleave', this.cancelShowPopup, this)
+			DOMEvents.on(this.el, 'pointerleave', this.cancelShowPopup, this)
 		}
 
 		this.bound |= BoundMask.LeaveBeforeShow
@@ -179,16 +179,18 @@ export class PopupTriggerBinder {
 		}
 
 		if (this.trigger === 'hover') {
-			DOMEvents.off(this.el, 'mouseleave', this.cancelShowPopup, this)
+			DOMEvents.off(this.el, 'pointerleave', this.cancelShowPopup, this)
 		}
 
 		this.bound &= ~BoundMask.LeaveBeforeShow
 	}
 
-	/** Like will show soon, but mouse leave to cancel it. */
-	private cancelShowPopup() {
-		this.bound &= ~BoundMask.LeaveBeforeShow
-		this.config.onCancelShow()
+	/** Cancels a pending hover only when a non-touch pointer leaves. */
+	private cancelShowPopup(event: PointerEvent) {
+		if (event.pointerType !== 'touch') {
+			this.unbindLeaveBeforeShow()
+			this.config.onCancelShow()
+		}
 	}
 
 	/** Bind events to hide popup content if haven't bound. */
